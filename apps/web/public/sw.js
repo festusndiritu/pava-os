@@ -53,13 +53,24 @@ async function cacheFirst(req) {
   return res;
 }
 
+// The tunnel or proxy answering on behalf of a server that is switched off (Cloudflare's 502/503/504 and 52x pages).
+// That is a response, not a failed connection, so without this check the offline copy would never be used.
+function isGatewayError(status) {
+  return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
+}
+
 async function networkThenCache(req) {
   const cache = await caches.open(SHELL);
+  let gateway = null;
   try {
     const res = await Promise.race([
       fetch(req),
       new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), NAV_TIMEOUT_MS)),
     ]);
+    if (isGatewayError(res.status)) {
+      gateway = res;
+      throw new Error('server unreachable');
+    }
     // Redirects (e.g. to /login) and errors are not worth keeping as the offline copy of a page.
     if (res.ok && !res.redirected) cache.put(req, res.clone());
     return res;
@@ -70,6 +81,8 @@ async function networkThenCache(req) {
       const hit = await cache.match(path);
       if (hit) return hit;
     }
+    // Nothing saved on this device yet: show the gateway's own page rather than a blank browser error.
+    if (gateway) return gateway;
     throw err;
   }
 }

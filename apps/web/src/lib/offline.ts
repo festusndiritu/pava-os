@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { ApiError } from './api';
 import { kvGet, kvSet } from './offline-db';
 import { productsApi, type Category, type Product } from './products-api';
 import { settingsApi, type BusinessSettings } from './settings-api';
@@ -8,6 +9,8 @@ import { settingsApi, type BusinessSettings } from './settings-api';
 /** True for "couldn't reach the server" (no connection, DNS, a request that timed out), as opposed to the server answering with an error. */
 export function isNetworkError(err: unknown): boolean {
   if (err instanceof TypeError) return true; // fetch() rejects with TypeError when there is no connection
+  // The tunnel answering for a server that is switched off (Cloudflare's 502/503/504 and 52x pages) is the same thing.
+  if (err instanceof ApiError && (err.status === 502 || err.status === 503 || err.status === 504 || (err.status >= 520 && err.status <= 530))) return true;
   return err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError');
 }
 

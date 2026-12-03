@@ -1,0 +1,84 @@
+name: pava
+
+services:
+  db:
+    image: docker.io/library/postgres:${PG_VERSION:-17}
+    container_name: pava-db
+    restart: always
+    environment:
+      POSTGRES_USER: pava
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: pava
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"   # this PC only, handy for pgAdmin/DBeaver
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pava -d pava"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: pava-api
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://pava:${POSTGRES_PASSWORD}@db:5432/pava?schema=public
+      DB_POOL_MAX: "10"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ACCESS_TOKEN_TTL: "15m"
+      ADMIN_INACTIVITY_MINUTES: "30"
+      STAFF_INACTIVITY_MINUTES: "60"
+      SESSION_MAX_HOURS: "12"
+      WEB_ORIGIN: ${WEB_URL:?Set WEB_URL in .env}
+      COOKIE_SAMESITE: lax
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:you@example.com}
+      REMINDER_HOUR: "8"
+      REMINDER_TIMEZONE: Africa/Nairobi
+      BUSINESS_TIMEZONE: Africa/Nairobi
+    ports:
+      - "127.0.0.1:4000:4000"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:?Set API_URL in .env}
+    container_name: pava-web
+    restart: always
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Outbound-only tunnel to Cloudflare: no router changes, works behind ISP NAT, gives you HTTPS.
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:latest
+    container_name: pava-tunnel
+    restart: always
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      - web
+      - api
+
+volumes:
+  pgdata:
