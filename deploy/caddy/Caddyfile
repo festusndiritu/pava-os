@@ -1,0 +1,15 @@
+# Serves the same two addresses on THIS PC only, using a local certificate authority, so the shop PC keeps
+# working with no internet. Phones still come in through the Cloudflare tunnel. If your domain changes, edit both names.
+{
+	auto_https disable_redirects
+}
+
+pava.mizzenmast.dev {
+	tls internal
+	reverse_proxy web:3000
+}
+
+pava-api.mizzenmast.dev {
+	tls internal
+	reverse_proxy api:4000
+}

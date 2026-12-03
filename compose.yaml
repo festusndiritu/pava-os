@@ -80,5 +80,21 @@ services:
       - web
       - api
 
+  # Local HTTPS for the shop PC only (see deploy/local-access.ps1). Phones still use the tunnel.
+  caddy:
+    build:
+      context: ./deploy/caddy
+    image: pava-caddy
+    container_name: pava-caddy
+    restart: always
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - web
+      - api
+
 volumes:
   pgdata:
+  caddy_data:
