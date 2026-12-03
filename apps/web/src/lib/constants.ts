@@ -77,6 +77,7 @@ export const NAV_SECTIONS: { label: string; pinned?: boolean; items: { module: M
   },
   {
     label: 'Relationships',
+    pinned: true,
     items: [
       { module: 'LEADS', label: 'Leads', href: '/leads' },
       { module: 'CONTACTS', label: 'Contacts', href: '/contacts' },
@@ -85,6 +86,7 @@ export const NAV_SECTIONS: { label: string; pinned?: boolean; items: { module: M
   },
   {
     label: 'Operations',
+    pinned: true,
     items: [
       { module: 'HR', label: 'HR', href: '/hr' },
       { module: 'PAYROLL', label: 'Payroll', href: '/payroll' },
@@ -101,7 +103,7 @@ export const NAV_SECTIONS: { label: string; pinned?: boolean; items: { module: M
   },
   {
     label: 'Administration',
-    pinned: true,
+    pinned: false,
     items: [
       { module: 'USERS', label: 'Users & Access', href: '/users' },
       { module: 'AUDIT', label: 'Audit Trail', href: '/audit' },
