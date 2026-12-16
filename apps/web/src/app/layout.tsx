@@ -25,7 +25,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans" suppressHydrationWarning>
         <Providers>{children}</Providers>
-        <SpeedInsights />
       </body>
     </html>
   );
