@@ -762,6 +762,29 @@ export class DocumentsService {
     return updated;
   }
 
+  async setEtimsReference(id: string, actorId: string, etimsInvoiceNo: string | null) {
+    const doc = await this.findOne(id);
+    if (doc.type === DocumentType.QUOTE || doc.type === DocumentType.DELIVERY_NOTE) {
+      throw new BadRequestException('Only an invoice or receipt carries an eTIMS number');
+    }
+    if (doc.status !== DocumentStatus.INVOICED && doc.status !== DocumentStatus.PAID) {
+      throw new BadRequestException('This sale is not an issued invoice or receipt');
+    }
+    const updated = await this.prisma.document.update({
+      where: { id },
+      data: { etimsInvoiceNo },
+      include: { items: true, payments: true, customer: true, createdBy: { select: { name: true } } },
+    });
+    await this.audit.log({
+      actorId,
+      action: 'document.etims_reference_set',
+      entityType: 'Document',
+      entityId: id,
+      metadata: { from: doc.etimsInvoiceNo ?? null, to: etimsInvoiceNo },
+    });
+    return updated;
+  }
+
   // Quotes that were only ever a price check are clutter once cancelled, so a cancelled quote can
   // be removed for good.
   async deleteCancelledQuote(id: string, actorId: string) {

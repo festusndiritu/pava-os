@@ -16,6 +16,7 @@ import { printReceipt } from '../../lib/print-receipt';
 import { ApiError } from '../../lib/api';
 import { FulfilmentDialog, defaultStockQty, type FulfilmentLine } from './FulfilmentDialog';
 import { DeliveryNoteDialog } from './DeliveryNoteDialog';
+import { EtimsReference } from './EtimsReference';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { readStockShortfalls } from '../../lib/pos-api';
 import { money } from '../../lib/format';
@@ -356,6 +357,16 @@ export function DocumentDetailDrawer({
               By {doc.createdBy.name}
             </p>
           </div>
+
+          {(doc.type === 'INVOICE' || doc.type === 'RECEIPT') && (doc.status === 'INVOICED' || doc.status === 'PAID') && (
+            <EtimsReference
+              doc={doc}
+              onSaved={async () => {
+                await load();
+                onChanged();
+              }}
+            />
+          )}
 
           {isDeliveryNote && (doc.deliveryLocation || doc.deliveryPhone) && (
             <div className="flex flex-col gap-0.5 text-sm">

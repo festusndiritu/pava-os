@@ -124,6 +124,7 @@ export function PartiesRow({ vm }: { vm: DocumentViewModel }) {
         <Field label="Date">
           <Text>{fmtDate(vm.createdAt)}</Text>
           {vm.validUntil && <Text style={styles.muted}>Valid until {fmtDate(vm.validUntil)}</Text>}
+          {vm.etimsInvoiceNo && <Text style={styles.muted}>eTIMS Inv: {vm.etimsInvoiceNo}</Text>}
         </Field>
       </View>
       <View style={{ flex: 1 }}>

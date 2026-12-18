@@ -7,6 +7,7 @@ import { Permissions } from '../auth/permissions.decorator.js';
 import { Module } from '../../generated/prisma/client.js';
 import { CreatePosSaleDto, SuspendOrderDto } from './dto/pos-sale.dto.js';
 import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, MarkPaidDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
+import { SetEtimsReferenceDto } from './dto/etims.dto.js';
 import { CreateReturnDto } from './dto/return.dto.js';
 import { ReturnsService } from './returns.service.js';
 import { PosSalesService } from './pos-sales.service.js';
@@ -172,6 +173,14 @@ export class DocumentsController {
   @Post(':id/mark-paid')
   markPaid(@Param('id') id: string, @Req() req: any, @Body() body: MarkPaidDto) {
     return this.documents.markPaid(id, req.user.sub, req.user.role, body ?? {});
+  }
+
+  // Records (or clears) the invoice number from the eTIMS receipt rung up by hand for this sale.
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.INVOICES, Module.POS)
+  @Patch(':id/etims')
+  setEtimsReference(@Param('id') id: string, @Req() req: any, @Body() body: SetEtimsReferenceDto) {
+    return this.documents.setEtimsReference(id, req.user.sub, body?.etimsInvoiceNo ?? null);
   }
 
   // Only a cancelled quote that never became an invoice can be removed.

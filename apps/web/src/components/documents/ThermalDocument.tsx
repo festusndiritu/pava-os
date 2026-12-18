@@ -68,6 +68,7 @@ export function ThermalDocument({
         {!vm.isDeliveryNote && vm.letterhead.phone && <p style={{ color: MUTED }}>{vm.letterhead.phone}</p>}
         <p style={{ marginTop: '6px', fontWeight: 700, letterSpacing: '0.12em' }}>{vm.title.toUpperCase()}</p>
         <p style={{ fontWeight: 600 }}>{vm.number}</p>
+        {vm.etimsInvoiceNo && <p style={{ color: MUTED }}>eTIMS Inv: {vm.etimsInvoiceNo}</p>}
         <p style={{ color: MUTED }}>{fmtDateTime(vm.createdAt)}</p>
         {vm.validUntil && <p style={{ color: MUTED }}>Valid until {fmtDate(vm.validUntil)}</p>}
         <p style={{ color: MUTED }}>{vm.isDeliveryNote ? `Deliver to: ${vm.customerName}` : vm.customerName}</p>

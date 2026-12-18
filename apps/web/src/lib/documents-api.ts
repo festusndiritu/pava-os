@@ -33,6 +33,8 @@ export interface SaleDocument {
   invoiceNumber: string | null;
   receiptNumber: string | null;
   deliveryNoteNumber: string | null;
+  /** The invoice number from the eTIMS receipt rung up by hand for this sale. */
+  etimsInvoiceNo?: string | null;
   customerId: string | null;
   customerName: string | null;
   customer: Customer | null;
@@ -175,4 +177,5 @@ export const documentsApi = {
     api.post<SaleDocument>(`/documents/edit-requests/${requestId}/approve`, opts),
   rejectEdit: (requestId: string, opts: { note?: string } = {}) => api.post<EditRequest>(`/documents/edit-requests/${requestId}/reject`, opts),
   cancel: (id: string) => api.post<SaleDocument>(`/documents/${id}/cancel`),
+  setEtimsReference: (id: string, etimsInvoiceNo: string | null) => api.patch<SaleDocument>(`/documents/${id}/etims`, { etimsInvoiceNo }),
 };

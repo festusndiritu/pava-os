@@ -126,6 +126,7 @@ export function buildReceiptBytes(vm: DocumentViewModel, opts: EscPosOptions = {
   center(vm.title.toUpperCase());
   b.bold(false);
   center(vm.number);
+  if (vm.etimsInvoiceNo) center(`eTIMS Inv: ${vm.etimsInvoiceNo}`);
   center(fmtDateTime(vm.createdAt));
   center(vm.isDeliveryNote ? `Deliver to: ${vm.customerName}` : vm.customerName);
   if (vm.customerKraPinShown) center(`KRA PIN: ${vm.customerKraPinShown}`);

@@ -520,6 +520,8 @@ model Document {
   deliveryNotes    Document[] @relation("DeliveryNoteSource")
   deliveryLocation String?
   deliveryPhone String?
+  // The invoice number eTIMS gave this sale when it was rung up there by hand. Printed on the receipt.
+  etimsInvoiceNo String?
 
   items         DocumentItem[]
   payments      DocumentPayment[]

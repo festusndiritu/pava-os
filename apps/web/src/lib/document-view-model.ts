@@ -62,6 +62,8 @@ export interface DocumentViewModel {
   customerPhoneShown: string | null;
   /** The customer's KRA PIN, masked, on priced documents only. Null when none is on file. */
   customerKraPinShown: string | null;
+  /** The eTIMS invoice number, on an issued invoice or receipt that has one. */
+  etimsInvoiceNo: string | null;
 
   issuedByName: string | null;
   /** Delivery note only — the quote/invoice number it was generated from. */
@@ -100,6 +102,7 @@ export interface DocumentViewModelSource {
   customerAddress: string | null;
   customerPhone: string | null;
   customerKraPin?: string | null;
+  etimsInvoiceNo?: string | null;
   issuedByName: string | null;
   sourceReference: string | null;
   items: { id: string; description: string; qty: number; unitSymbol: string; unitPrice: number; lineTotal: number }[];
@@ -158,6 +161,7 @@ function buildFromSource(source: DocumentViewModelSource, settings: BusinessSett
     customerPhone: source.customerPhone,
     customerPhoneShown: isDeliveryNote ? source.customerPhone : maskPhone(source.customerPhone),
     customerKraPinShown: isDeliveryNote ? null : maskKraPin(source.customerKraPin),
+    etimsInvoiceNo: isDeliveryNote || source.type === 'QUOTE' ? null : (source.etimsInvoiceNo?.trim() || null),
 
     issuedByName: source.issuedByName,
     sourceReference: isDeliveryNote ? source.sourceReference : null,
@@ -224,6 +228,7 @@ export function buildDocumentViewModel(doc: SaleDocument, settings: BusinessSett
       customerAddress,
       customerPhone,
       customerKraPin: doc.customer?.kraPin ?? null,
+      etimsInvoiceNo: doc.etimsInvoiceNo ?? null,
       issuedByName: doc.createdBy?.name ?? null,
       sourceReference: resolveSourceReference(doc),
       items: doc.items.map((item) => ({
