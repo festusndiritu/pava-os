@@ -39,10 +39,6 @@ export async function sharePricelistAsPdf(vm: PricelistViewModel): Promise<Share
   return sharePdfBlob(blob, `${vm.title || 'pricelist'}.pdf`, vm.title);
 }
 
-export async function documentToPdfBlob(doc: SaleDocument, settings: BusinessSettings | null): Promise<Blob> {
-  return viewModelToPdfBlob(buildDocumentViewModel(doc, settings));
-}
-
 export async function shareDocumentAsPdf(doc: SaleDocument, settings: BusinessSettings | null): Promise<ShareResult> {
   return shareViewModelAsPdf(buildDocumentViewModel(doc, settings));
 }

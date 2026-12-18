@@ -1,10 +1,5 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-export function resolveImageUrl(path: string | null | undefined): string | null {
-  if (!path) return null;
-  return path.startsWith('http') ? path : `${API_URL}${path}`;
-}
-
 export class ApiError extends Error {
   status: number;
   // The parsed error body, when the server sent one.

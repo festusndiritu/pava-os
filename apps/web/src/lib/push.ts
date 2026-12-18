@@ -140,8 +140,6 @@ export async function releaseDeviceOnLogout(): Promise<void> {
   }
 }
 
-export const sendTestPush = () => api.post<{ delivered: number }>('/notifications/test');
-
 // ------------------------------------------------------------------- Inbox What the notifications
 // page and the topbar bell read.
 

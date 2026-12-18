@@ -33,7 +33,7 @@ deployed.
 | PDFs | `@react-pdf/renderer`, loaded on demand |
 | Notifications | Web Push (VAPID) through a service worker |
 | Runtime | Bun for scripts and builds, Node `>=24.20 <25` (see `.nvmrc`) |
-| Hosting | API on Render, database on Neon, web app deployed separately |
+| Hosting | VPS (droplet): images built by GitHub Actions to GHCR, pulled and run by Dokploy; PostgreSQL alongside |
 
 ## Repository layout
 
@@ -106,7 +106,7 @@ cloning and after every schema change.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | Runtime connection string. On Neon, use the pooled (`-pooler`) URL. | required |
+| `DATABASE_URL` | Runtime connection string. Pooled URL if you use a pooler. | required |
 | `DIRECT_URL` | Direct, non-pooled URL used only by `prisma migrate`. Falls back to `DATABASE_URL`. | unset |
 | `DB_POOL_MAX` | Maximum pooled connections held by the API. | `5` |
 | `JWT_SECRET` | Signs access tokens. Use a long random value. | required |
@@ -289,34 +289,23 @@ customer screen, either **given to the customer** (cash or M-Pesa) or
 dashboard's *Held for customers* card shows the total, the number of customers
 and how long the oldest has been held.
 
-## Deployment and database cost
+## Deployment
 
-Production runs the API on Render, PostgreSQL on Neon, and the web app
-separately. Notes that matter when touching deployment or background work:
+Production runs on a VPS. GitHub Actions builds the images and pushes them to
+GHCR (`.github/workflows/web-image.yml` for the web app), then triggers a
+Dokploy deploy hook. Dokploy pulls the image and runs it next to PostgreSQL.
 
-- **Neon suspends compute after 5 idle minutes**, and compute hours are metered
-  against the plan allowance. Anything that queries the database at an interval
-  shorter than that keeps it awake all day. This was the cause of the earlier
-  compute overrun. See [Background work](#background-work-in-the-api).
-- **Use the pooled URL at runtime and a direct URL for migrations:** set
-  `DATABASE_URL` to the `-pooler` endpoint and `DIRECT_URL` to the direct one.
-  `prisma.config.ts` uses `DIRECT_URL` when set.
-- **The API does not connect to the database at boot.** The first query
-  connects, so a restart or deploy doesn't wake Neon by itself (the follow-up
-  and reorder checks make one query shortly after boot).
-- **`GET /health` never touches the database.** It is safe for an uptime
-  pinger. A pinger keeps the Render process alive, which is also what keeps the
-  in-process timers running.
-- Keep the Render and Neon regions the same to minimise query latency.
-- The first request after Neon resumes from suspension waits for the compute to
-  start. This is expected.
-
-### Verifying that idle really is idle
-
-Run the API against a local Postgres with `log_statement=all`, leave it with
-no requests for 15 minutes after boot, and confirm no queries appear apart from
-the boot checks. In production, watch the Neon console's Monitoring tab for
-suspended periods overnight.
+- **Secrets and variables.** `DOKPLOY_DEPLOY_HOOK` is a repository secret.
+  `NEXT_PUBLIC_API_URL` is baked into the web image at build time, so changing
+  the API address means rebuilding the web image.
+- **Migrations.** `prisma migrate deploy` applies the SQL in
+  `apps/api/prisma/migrations`. Some migrations drop columns, so take a
+  database backup before deploying them.
+- **Health.** `GET /health` never touches the database, so it is safe for an
+  uptime check.
+- **Background work.** Follow-up and reorder summaries run on in-process timers
+  (see [Background work](#background-work-in-the-api)), so the API process must
+  stay running.
 
 ## Offline use
 

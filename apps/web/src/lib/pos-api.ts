@@ -4,10 +4,6 @@ import type { Product } from './products-api';
 // The till takes M-Pesa Paybill (the default) and cash.
 export type PosPaymentMethod = 'MPESA' | 'CASH';
 
-export const POS_PAYMENT_METHODS: { value: PosPaymentMethod; label: string; hint: string }[] = [
-  { value: 'MPESA', label: 'M-Pesa', hint: 'Paybill' },
-  { value: 'CASH', label: 'Cash', hint: 'At the counter' },
-];
 export interface PaymentLine {
   method: PosPaymentMethod;
   amount: number;
@@ -43,7 +39,6 @@ export interface PosSaleInput {
   balanceCollected?: number;
   /** Paid less than the bill: the rest is left owing on the customer's account. */
   leaveBalance?: boolean;
-  allowNegativeStock?: boolean; // legacy: sell beyond shelf stock as a backorder. The till now splits fulfilment instead.
   suspendedFromId?: string;
   notes?: string;
 }

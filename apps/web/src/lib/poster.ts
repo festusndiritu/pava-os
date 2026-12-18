@@ -1256,13 +1256,6 @@ function drawFooterContact(
     );
 }
 
-export function posterHeight(
-  _input: PosterInput,
-): number {
-
-  return HEIGHT;
-}
-
 export async function drawPoster(
   canvas: HTMLCanvasElement,
   input: PosterInput,

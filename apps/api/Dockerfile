@@ -1,4 +1,4 @@
-# Build context is the repo root (compose.yaml sets it). Node is needed by the Nest/Prisma CLIs,
+# Build context is the repo root (not apps/api). Node is needed by the Nest/Prisma CLIs,
 # Bun is what the project uses to install and to run the API.
 FROM docker.io/library/node:24-slim
 COPY --from=docker.io/oven/bun:1 /usr/local/bin/bun /usr/local/bin/bun

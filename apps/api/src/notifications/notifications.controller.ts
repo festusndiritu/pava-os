@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { NotificationsService } from './notifications.service.js';
 import { FollowUpReminderService } from './follow-up-reminder.service.js';
@@ -46,19 +46,5 @@ export class NotificationsController {
   @Post('unsubscribe')
   unsubscribe(@Req() req: any, @Body() body: UnsubscribeDto) {
     return this.notifications.unsubscribe(req.user.sub, body.endpoint);
-  }
-
-  @Post('test')
-  async test(@Req() req: any) {
-    const result = await this.notifications.sendToUser(req.user.sub, {
-      title: 'Pava OS',
-      body: 'Notifications are working on this device.',
-      url: '/leads',
-      tag: 'pava-test',
-    });
-    if (result.delivered === 0) {
-      throw new BadRequestException('No device could be reached — switch notifications on for this device first');
-    }
-    return result;
   }
 }

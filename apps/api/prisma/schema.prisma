@@ -128,7 +128,6 @@ model User {
   permissions        Module[]  @default([])
   maxDiscountPercent Float     @default(0)
   canViewCost Boolean @default(false)
-  canInvoiceWithoutStock Boolean @default(false)
   active             Boolean   @default(true)
   createdById        String?
   createdBy          User?     @relation("StaffCreatedBy", fields: [createdById], references: [id])

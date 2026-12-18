@@ -20,10 +20,6 @@ export class FulfilmentLineDto {
 
 export class ConvertToInvoiceDto {
   @IsOptional()
-  @IsBoolean()
-  allowNegativeStock?: boolean;
-
-  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => FulfilmentLineDto)

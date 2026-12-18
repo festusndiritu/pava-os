@@ -162,7 +162,7 @@ export const documentsApi = {
   get: (id: string) => api.get<SaleDocument>(`/documents/${id}`),
   create: (data: CreateDocumentInput) => api.post<SaleDocument>('/documents', data),
   update: (id: string, data: CreateDocumentInput) => api.patch<SaleDocument>(`/documents/${id}`, data),
-  convertToInvoice: (id: string, opts: { allowNegativeStock?: boolean; fulfilment?: { itemId: string; stockQty: number; supplierSource?: string }[] } = {}) =>
+  convertToInvoice: (id: string, opts: { fulfilment?: { itemId: string; stockQty: number; supplierSource?: string }[] } = {}) =>
     api.post<SaleDocument>(`/documents/${id}/convert-to-invoice`, opts),
   markPaid: (id: string, opts: { paymentMethod?: 'CASH' | 'MPESA'; payments?: PaymentLine[]; changeAction?: 'GIVE' | 'CREDIT'; discount?: number; leaveBalance?: boolean } = {}) =>
     api.post<SaleDocument>(`/documents/${id}/mark-paid`, opts),

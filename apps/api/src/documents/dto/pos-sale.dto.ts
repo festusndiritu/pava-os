@@ -123,10 +123,6 @@ export class CreatePosSaleDto {
   @IsBoolean()
   leaveBalance?: boolean;
 
-  @IsOptional()
-  @IsBoolean()
-  allowNegativeStock?: boolean;
-
   // Goods handed over now, settled later the same day (PAVA's only form of credit).
   @IsOptional()
   @IsBoolean()

@@ -50,13 +50,6 @@ export class DocumentsController {
   }
 
   @UseGuards(PermissionsGuard)
-  @Permissions(Module.QUOTES, Module.INVOICES, Module.POS, Module.REPORTS)
-  @Get('reports/sales-summary')
-  salesSummary(@Query('days') days?: string) {
-    return this.documents.salesSummary(days ? parseInt(days) : 30);
-  }
-
-  @UseGuards(PermissionsGuard)
   @Permissions(Module.POS)
   @Get('suspended')
   listSuspended() {
@@ -169,7 +162,7 @@ export class DocumentsController {
   @Permissions(Module.QUOTES, Module.INVOICES)
   @Post(':id/convert-to-invoice')
   convertToInvoice(@Param('id') id: string, @Req() req: any, @Body() body: ConvertToInvoiceDto) {
-    return this.documents.convertToInvoice(id, req.user.sub, body?.allowNegativeStock, body?.fulfilment);
+    return this.documents.convertToInvoice(id, req.user.sub, body?.fulfilment);
   }
 
   @UseGuards(PermissionsGuard)

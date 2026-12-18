@@ -15,7 +15,6 @@ export interface AuthUser {
   avatar?: string | null;
   permissions: ModuleKey[];
   canViewCost: boolean;
-  canInvoiceWithoutStock: boolean;
 }
 
 interface LoginResponse {

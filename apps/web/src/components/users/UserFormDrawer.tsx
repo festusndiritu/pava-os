@@ -33,7 +33,6 @@ export function UserFormDrawer({
   const [permissions, setPermissions] = useState<ModuleKey[]>([]);
   const [maxDiscountPercent, setMaxDiscountPercent] = useState('0');
   const [canViewCost, setCanViewCost] = useState(false);
-  const [canInvoiceWithoutStock, setCanInvoiceWithoutStock] = useState(false);
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -46,7 +45,6 @@ export function UserFormDrawer({
     setPermissions(user?.permissions ?? []);
     setMaxDiscountPercent(String(user?.maxDiscountPercent ?? 0));
     setCanViewCost(user?.canViewCost ?? false);
-    setCanInvoiceWithoutStock(user?.canInvoiceWithoutStock ?? false);
     setActive(user?.active ?? true);
   }, [open, user]);
 
@@ -56,14 +54,14 @@ export function UserFormDrawer({
     setSaving(true);
     try {
       if (isEdit && user) {
-        await usersApi.update(user.id, { name, avatar, phone: phone || null, permissions, maxDiscountPercent: discount, canViewCost, canInvoiceWithoutStock, active });
+        await usersApi.update(user.id, { name, avatar, phone: phone || null, permissions, maxDiscountPercent: discount, canViewCost, active });
       } else {
         if (!/^\d{4}$/.test(pin)) {
           toast.error('PIN must be 4 digits');
           setSaving(false);
           return;
         }
-        await usersApi.create({ name, avatar, phone: phone || undefined, pin, permissions, maxDiscountPercent: discount, canViewCost, canInvoiceWithoutStock });
+        await usersApi.create({ name, avatar, phone: phone || undefined, pin, permissions, maxDiscountPercent: discount, canViewCost });
       }
       toast.success('User saved');
       onSaved();
@@ -190,14 +188,6 @@ export function UserFormDrawer({
             </label>
             <p className="-mt-2.5 ml-6 text-xs" style={{ color: 'var(--color-ink-600)' }}>
               Independent of Products/Inventory access above — someone can receive stock without seeing what it cost.
-            </p>
-
-            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-ink-900)' }}>
-              <input type="checkbox" checked={canInvoiceWithoutStock} onChange={(e) => setCanInvoiceWithoutStock(e.target.checked)} />
-              Can sell beyond recorded stock
-            </label>
-            <p className="-mt-2.5 ml-6 text-xs" style={{ color: 'var(--color-ink-600)' }}>
-              Override for POS and invoicing. Every use is logged.
             </p>
           </div>
         </div>

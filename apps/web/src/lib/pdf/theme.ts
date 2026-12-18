@@ -7,7 +7,3 @@ export const LINE = '#d1d5db';
 export const HAIRLINE = '#e5e7eb';
 export const ACCENT = '#D88922';
 export const PANEL = '#f3f4f6';
-
-// mm, not pt — @react-pdf/renderer accepts CSS units directly, and mm reads the same as the
-// measurements in the original design notes.
-export const PAGE_PADDING = '16mm';

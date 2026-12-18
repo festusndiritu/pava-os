@@ -32,9 +32,6 @@ export class CreateStaffDto {
   @IsBoolean()
   canViewCost?: boolean;
 
-  @IsOptional()
-  @IsBoolean()
-  canInvoiceWithoutStock?: boolean;
 }
 
 export class UpdateStaffDto {
@@ -66,9 +63,6 @@ export class UpdateStaffDto {
   @IsBoolean()
   canViewCost?: boolean;
 
-  @IsOptional()
-  @IsBoolean()
-  canInvoiceWithoutStock?: boolean;
 
   @IsOptional()
   @IsBoolean()

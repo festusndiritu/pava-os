@@ -11,7 +11,6 @@ export interface StaffUser {
   permissions: ModuleKey[];
   maxDiscountPercent: number;
   canViewCost: boolean;
-  canInvoiceWithoutStock: boolean;
   active: boolean;
   lastLoginAt: string | null;
   createdAt: string;
@@ -27,7 +26,6 @@ export interface CreateStaffInput {
   permissions: ModuleKey[];
   maxDiscountPercent?: number;
   canViewCost?: boolean;
-  canInvoiceWithoutStock?: boolean;
 }
 
 export interface UpdateStaffInput {
@@ -38,7 +36,6 @@ export interface UpdateStaffInput {
   permissions?: ModuleKey[];
   maxDiscountPercent?: number;
   canViewCost?: boolean;
-  canInvoiceWithoutStock?: boolean;
   active?: boolean;
 }
 

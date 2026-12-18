@@ -570,21 +570,11 @@ export class DocumentsService {
   async convertToInvoice(
     id: string,
     actorId: string,
-    allowNegativeStock = false,
     fulfilmentInput: { itemId: string; stockQty: number; supplierSource?: string }[] = [],
   ) {
     const doc = await this.findOne(id);
     if (doc.status !== DocumentStatus.QUOTED) {
       throw new BadRequestException('Only a quoted document can be converted to an invoice');
-    }
-
-    let allowNegative = false;
-    if (allowNegativeStock) {
-      const actor = await this.prisma.user.findUnique({ where: { id: actorId } });
-      if (actor?.role !== Role.ADMIN && !actor?.canInvoiceWithoutStock) {
-        throw new ForbiddenException('You are not authorized to invoice against stock the system does not have recorded');
-      }
-      allowNegative = true;
     }
 
     const itemIds = new Set(doc.items.map((i) => i.id));
@@ -600,12 +590,8 @@ export class DocumentsService {
 
     // Checked up front so the operator gets the same structured confirmation dialog the POS shows,
     // rather than a transaction blowing up mid-way.
-    if (!allowNegative) {
-      const missing = await this.findShortfalls(doc.items.map((i, idx) => ({ productId: i.productId, qty: fulfilment[idx].stockQty ?? i.qty, description: i.description })));
-      if (missing.length > 0) throw this.insufficientStock(missing);
-    }
-
-    const shortfalls: { productId: string; name: string; shortfall: number }[] = [];
+    const missing = await this.findShortfalls(doc.items.map((i, idx) => ({ productId: i.productId, qty: fulfilment[idx].stockQty ?? i.qty, description: i.description })));
+    if (missing.length > 0) throw this.insufficientStock(missing);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const invoiceNumber = await this.settings.nextNumber('INVOICE', tx);
@@ -619,10 +605,7 @@ export class DocumentsService {
         const { stockQty, supplierSource } = fulfilment[idx];
         await tx.documentItem.update({ where: { id: item.id }, data: { stockQty, supplierSource } });
         if (!stockQty) continue;
-        const { shortfall } = await this.inventory.consumeFifo(item.productId, stockQty, 'SALE', actorId, `Invoice ${doc.id}`, allowNegative, tx);
-        if (shortfall > 0) {
-          shortfalls.push({ productId: item.productId, name: item.product?.displayName ?? item.product?.name ?? item.description, shortfall });
-        }
+        await this.inventory.consumeFifo(item.productId, stockQty, 'SALE', actorId, `Invoice ${doc.id}`, false, tx);
       }
 
       if (doc.customerId && doc.customer?.isCredit) {
@@ -642,16 +625,6 @@ export class DocumentsService {
       entityId: id,
       metadata: { invoiceNumber: updated.invoiceNumber, total: doc.total },
     });
-
-    if (shortfalls.length > 0) {
-      await this.audit.log({
-        actorId,
-        action: 'document.stock_override_used',
-        entityType: 'Document',
-        entityId: id,
-        metadata: { shortfalls },
-      });
-    }
 
     await this.auditExternalSupply(actorId, id, doc.items, fulfilment);
 
@@ -805,23 +778,6 @@ export class DocumentsService {
     return { id };
   }
 
-  async salesSummary(days = 30) {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-    const docs = await this.prisma.document.findMany({
-      where: { status: DocumentStatus.PAID, paidAt: { gte: since } },
-      select: { total: true, paidAt: true },
-    });
-    const byDay = new Map<string, number>();
-    for (const d of docs) {
-      const key = d.paidAt!.toISOString().slice(0, 10);
-      byDay.set(key, (byDay.get(key) || 0) + d.total);
-    }
-    return Array.from(byDay.entries())
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([date, total]) => ({ date, total }));
-  }
-
   private async findPosSaleByClientId(clientId: string) {
     return this.prisma.document.findUnique({
       where: { clientId },
@@ -859,17 +815,12 @@ export class DocumentsService {
       if (!productMap.has(id)) throw new NotFoundException(`Product ${id} not found`);
     }
 
-    // --- Discount limit (brief §24 — enforced here, never trusted from the frontend) --- Fetched
-    // once for both the discount-limit and stock-override checks below.
+    // --- Discount limit (brief §24 — enforced here, never trusted from the frontend) ---
     const actor = actorRole !== Role.ADMIN ? await this.prisma.user.findUnique({ where: { id: actorId } }) : null;
 
-    const canOverrideStock = actorRole === Role.ADMIN || !!actor?.canInvoiceWithoutStock;
-    if (input.allowNegativeStock && !canOverrideStock) {
-      throw new ForbiddenException('You are not authorized to invoice against stock the system does not have recorded');
-    }
     // An offline sale has already happened: the goods left the shop. It is recorded even if the shelf count
     // has since moved, and any shortfall is flagged in the audit log (document.stock_override_used) for review.
-    const allowNegative = (!!input.allowNegativeStock && canOverrideStock) || offline;
+    const allowNegative = offline;
     // Only the part leaving the shop's own stock has to be on the shelf.
     const fulfilment = this.resolveFulfilment(
       input.items.map((i) => ({ productId: i.productId, qty: i.qty, description: productMap.get(i.productId) ? lineLabel(productMap.get(i.productId)!) : undefined })),

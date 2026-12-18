@@ -13,7 +13,6 @@ interface AuthedUser {
   role: Role;
   permissions: string[];
   canViewCost: boolean;
-  canInvoiceWithoutStock: boolean;
 }
 
 export interface RequestMeta {
@@ -53,7 +52,6 @@ export class AuthService {
       role: user.role,
       permissions: user.permissions,
       canViewCost: user.canViewCost,
-      canInvoiceWithoutStock: user.canInvoiceWithoutStock,
       sid: sessionId,
     };
     return this.jwtService.signAsync(payload, {
@@ -89,7 +87,6 @@ export class AuthService {
         role: user.role,
         permissions: user.permissions,
         canViewCost: user.canViewCost,
-        canInvoiceWithoutStock: user.canInvoiceWithoutStock,
       },
     };
   }
@@ -100,7 +97,6 @@ export class AuthService {
     role: Role;
     permissions: string[];
     canViewCost: boolean;
-    canInvoiceWithoutStock: boolean;
   }): AuthedUser {
     return {
       id: u.id,
@@ -108,7 +104,6 @@ export class AuthService {
       role: u.role,
       permissions: u.permissions,
       canViewCost: u.canViewCost,
-      canInvoiceWithoutStock: u.canInvoiceWithoutStock,
     };
   }
 
@@ -191,7 +186,6 @@ export class AuthService {
         role: session.user.role,
         permissions: session.user.permissions,
         canViewCost: session.user.canViewCost,
-        canInvoiceWithoutStock: session.user.canInvoiceWithoutStock,
       },
     };
   }
@@ -216,7 +210,6 @@ export class AuthService {
         phone: true,
         permissions: true,
         canViewCost: true,
-        canInvoiceWithoutStock: true,
         maxDiscountPercent: true,
         active: true,
         lastLoginAt: true,

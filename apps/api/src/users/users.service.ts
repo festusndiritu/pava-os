@@ -17,7 +17,6 @@ const LIST_SELECT = {
   permissions: true,
   maxDiscountPercent: true,
   canViewCost: true,
-  canInvoiceWithoutStock: true,
   active: true,
   lastLoginAt: true,
   createdAt: true,
@@ -54,7 +53,6 @@ export class UsersService {
         permissions: dto.permissions,
         maxDiscountPercent: dto.maxDiscountPercent ?? 0,
         canViewCost: dto.canViewCost ?? false,
-        canInvoiceWithoutStock: dto.canInvoiceWithoutStock ?? false,
         createdById,
       },
       select: LIST_SELECT,
@@ -86,7 +84,6 @@ export class UsersService {
       active: target.active,
       maxDiscountPercent: target.maxDiscountPercent,
       canViewCost: target.canViewCost,
-      canInvoiceWithoutStock: target.canInvoiceWithoutStock,
     };
 
     const user = await this.prisma.user.update({
@@ -98,7 +95,6 @@ export class UsersService {
         ...(dto.permissions !== undefined ? { permissions: dto.permissions } : {}),
         ...(dto.maxDiscountPercent !== undefined ? { maxDiscountPercent: dto.maxDiscountPercent } : {}),
         ...(dto.canViewCost !== undefined ? { canViewCost: dto.canViewCost } : {}),
-        ...(dto.canInvoiceWithoutStock !== undefined ? { canInvoiceWithoutStock: dto.canInvoiceWithoutStock } : {}),
         ...(dto.active !== undefined ? { active: dto.active } : {}),
       },
       select: LIST_SELECT,
@@ -129,15 +125,6 @@ export class UsersService {
         entityType: 'User',
         entityId: id,
         metadata: { before: before.canViewCost, after: dto.canViewCost },
-      });
-    }
-    if (dto.canInvoiceWithoutStock !== undefined && dto.canInvoiceWithoutStock !== before.canInvoiceWithoutStock) {
-      await this.audit.log({
-        actorId,
-        action: 'user.stock_override_permission_changed',
-        entityType: 'User',
-        entityId: id,
-        metadata: { before: before.canInvoiceWithoutStock, after: dto.canInvoiceWithoutStock },
       });
     }
     if (dto.active !== undefined && dto.active !== before.active) {
