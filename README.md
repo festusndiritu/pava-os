@@ -161,8 +161,11 @@ Swagger UI at `/docs`.
   permissions on the `Module` enum in `schema.prisma` (`POS`, `PRODUCTS`,
   `INVENTORY`, `LEADS`, and so on). Routes are protected with the guards and
   decorators in `apps/api/src/auth/`.
-- Sensitive actions write to the audit log (`audit/audit.service.ts`). Do not
-  remove or skip audit calls when refactoring.
+- Sensitive actions write to the audit log (`audit/audit.service.ts`): money,
+  stock, permissions, edits, cancellations and permanent deletions, plus failed
+  sign-ins. Routine sign-ins/sign-outs and category, brand and unit edits are
+  deliberately not logged, so the trail stays readable. Do not remove or skip
+  the audit calls that remain when refactoring.
 
 ### Web
 
@@ -368,6 +371,24 @@ spooler as a raw job (no print dialog, automatic cut, logo). Setup, the
 allowed-origins setting and a no-printer dry-run mode are in
 [`tools/print-helper/README.md`](tools/print-helper/README.md). The browser
 side is in `apps/web/src/lib/escpos*.ts` and `print-thermal.ts`.
+
+## Sharing, privacy and eTIMS
+
+- **Sharing** (`lib/pdf.ts`) hands the PDF to the system share sheet on every
+  device that has one (phones, and Windows/Mac/ChromeOS computers, where the
+  installed WhatsApp app is listed). Where the browser cannot share files
+  (Linux) the file is downloaded. WhatsApp Web is never opened. The WhatsApp
+  icons on Leads and Contacts open the installed app (`whatsapp://`) on a
+  computer, so no browser tab is created (`lib/whatsapp.ts`).
+- **Masking** (`lib/mask.ts`): quotes, invoices and receipts print the
+  customer's KRA PIN and phone with the middle hidden (`P051****67X`,
+  `0712***678`). Delivery notes keep the real phone, and the customer screens
+  show everything in full. `customerPhone` on the view model stays the real
+  number; renderers use `customerPhoneShown` / `customerKraPinShown`.
+- **eTIMS**: sales are rung up on eTIMS by hand. The invoice number from that
+  receipt is typed into the document drawer (`PATCH /documents/:id/etims`) and
+  prints as `eTIMS Inv: …`. Pava does not talk to KRA, and the eTIMS receipt
+  remains the tax document.
 
 ## Performance notes
 
