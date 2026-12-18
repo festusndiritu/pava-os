@@ -12,12 +12,19 @@ import { Topbar } from '../../components/shell/Topbar';
 import { IdleWarningDialog } from '../../components/shell/IdleWarningDialog';
 import { rememberPath } from '../../lib/home-path';
 import { PushSync } from '../../components/shell/PushSync';
+import { usePersistedState } from '../../lib/use-persisted-state';
+import { useMediaQuery } from '../../lib/use-media-query';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading, hasPermission, offlineSession } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
+  // null = never chosen: a narrow screen starts as the icon rail, a wide one expanded. Once the person
+  // uses the toggle their choice is remembered.
+  const [railChoice, setRailChoice] = usePersistedState<boolean | null>('pava:sidebar-collapsed', null);
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const collapsed = railChoice ?? !wide;
 
   const isPos = pathname?.startsWith('/pos');
 
@@ -62,13 +69,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen" style={{ backgroundColor: 'var(--color-bg)' }}>
-      {/* Desktop and tablet: full sidebar from `md` up. */}
+      {/* Desktop and tablet: sidebar from `md` up, collapsible to an icon rail. */}
       {!isPos && (
         <aside
-          className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r md:block"
+          className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden border-r transition-[width] duration-150 motion-reduce:transition-none md:block ${collapsed ? 'w-16' : 'w-60'}`}
           style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
         >
-          <Sidebar />
+          <Sidebar collapsed={collapsed} onToggle={() => setRailChoice(!collapsed)} />
         </aside>
       )}
 

@@ -54,59 +54,55 @@ export const MODULE_GROUPS: { label: string; modules: ModuleKey[] }[] = [
   { label: 'Administration', modules: ['AUDIT', 'USERS', 'SETTINGS'] },
 ];
 
-export const NAV_SECTIONS: { label: string; pinned?: boolean; items: { module: ModuleKey; label: string; href: string }[] }[] = [
-  { label: 'Overview', pinned: true, items: [{ module: 'DASHBOARD', label: 'Dashboard', href: '/dashboard' }] },
+// `footer` sections sit at the bottom of the sidebar, outside the scrolling list.
+export const NAV_SECTIONS: { label: string; footer?: boolean; items: { module: ModuleKey; label: string; href: string }[] }[] = [
+  { label: 'Overview', items: [{ module: 'DASHBOARD', label: 'Dashboard', href: '/dashboard' }] },
   {
-    label: 'Sell',
-    pinned: true,
+    label: 'Sales',
     items: [
       { module: 'POS', label: 'POS', href: '/pos' },
       { module: 'QUOTES', label: 'Quotes', href: '/quotes' },
       { module: 'INVOICES', label: 'Invoices', href: '/invoices' },
-      { module: 'CUSTOMERS', label: 'Customers', href: '/customers' },
-    ],
-  },
-  {
-    label: 'Catalogue',
-    pinned: true,
-    items: [
-      { module: 'PRODUCTS', label: 'Products', href: '/products' },
-      { module: 'PRODUCTS', label: 'Catalogue setup', href: '/products/setup' },
-      { module: 'INVENTORY', label: 'Inventory', href: '/inventory' },
-    ],
-  },
-  {
-    label: 'Relationships',
-    pinned: true,
-    items: [
-      { module: 'LEADS', label: 'Leads', href: '/leads' },
-      { module: 'CONTACTS', label: 'Contacts', href: '/contacts' },
       { module: 'MARKETING', label: 'Marketing', href: '/marketing' },
     ],
   },
   {
-    label: 'Operations',
-    pinned: true,
+    label: 'People',
     items: [
-      { module: 'HR', label: 'HR', href: '/hr' },
+      { module: 'CUSTOMERS', label: 'Customers', href: '/customers' },
+      { module: 'LEADS', label: 'Leads', href: '/leads' },
+      { module: 'CONTACTS', label: 'Contacts', href: '/contacts' },
+    ],
+  },
+  {
+    label: 'Stock',
+    items: [
+      // Categories, brands, units and families are reached from the Products page, not from here.
+      { module: 'PRODUCTS', label: 'Products', href: '/products' },
+      { module: 'INVENTORY', label: 'Inventory', href: '/inventory' },
+    ],
+  },
+  {
+    label: 'Staff and costs',
+    items: [
+      { module: 'HR', label: 'Employees', href: '/hr' },
       { module: 'PAYROLL', label: 'Payroll', href: '/payroll' },
       { module: 'EXPENSES', label: 'Expenses', href: '/expenses' },
     ],
   },
   {
     label: 'Insights',
-    pinned: true,
     items: [
-      { module: 'ANALYTICS', label: 'Analytics', href: '/analytics' },
       { module: 'REPORTS', label: 'Reports', href: '/reports' },
+      { module: 'ANALYTICS', label: 'Analytics', href: '/analytics' },
     ],
   },
   {
-    label: 'Administration',
-    pinned: false,
+    label: 'Admin',
+    footer: true,
     items: [
-      { module: 'USERS', label: 'Users & Access', href: '/users' },
-      { module: 'AUDIT', label: 'Audit Trail', href: '/audit' },
+      { module: 'USERS', label: 'Users and access', href: '/users' },
+      { module: 'AUDIT', label: 'Audit trail', href: '/audit' },
       { module: 'SETTINGS', label: 'Settings', href: '/settings' },
     ],
   },

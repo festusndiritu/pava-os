@@ -17,7 +17,6 @@ import {
   History,
   UsersRound,
   Settings,
-  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 import type { ModuleKey } from '../../lib/constants';
@@ -43,10 +42,6 @@ export const MODULE_ICONS: Record<ModuleKey, LucideIcon> = {
   SETTINGS: Settings,
 };
 
-export const NAV_ICON_OVERRIDES: Partial<Record<string, LucideIcon>> = {
-  '/products/setup': SlidersHorizontal,
-};
-
-export function iconFor(item: { module: ModuleKey; href: string }): LucideIcon {
-  return NAV_ICON_OVERRIDES[item.href] ?? MODULE_ICONS[item.module];
+export function iconFor(item: { module: ModuleKey }): LucideIcon {
+  return MODULE_ICONS[item.module];
 }

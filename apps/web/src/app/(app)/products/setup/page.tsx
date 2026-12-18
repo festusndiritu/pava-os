@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { useAuth } from '../../../../lib/auth-context';
 import { productsApi } from '../../../../lib/products-api';
 import { LookupManager } from '../../../../components/products/setup/LookupManager';
@@ -24,7 +26,11 @@ export default function CatalogueSetupPage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+      <Link href="/products" className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
+        <ChevronLeft size={15} strokeWidth={2} />
+        Products
+      </Link>
+      <h1 className="mt-2 text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
         Catalogue setup
       </h1>
       <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>

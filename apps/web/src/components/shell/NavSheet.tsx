@@ -23,7 +23,7 @@ export function NavSheet({ onClose }: { onClose: () => void }) {
       <nav aria-label="All modules" className="overflow-y-auto px-3 py-3" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
         {sections.map((section) => (
           <div key={section.label} className="mb-4 last:mb-0">
-            <p className="mb-1 px-2 text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-600)', letterSpacing: '0.06em' }}>
+            <p className="mb-1 px-2 text-xs font-medium" style={{ color: 'var(--color-ink-600)' }}>
               {section.label}
             </p>
             <div className="grid grid-cols-2 gap-1.5">

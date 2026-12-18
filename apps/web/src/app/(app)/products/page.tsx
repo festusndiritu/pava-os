@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Archive, Copy, Download, Eye, Package, PackagePlus, Pencil, Plus, RotateCcw, Search, Truck, X } from 'lucide-react';
+import Link from 'next/link';
+import { Archive, Copy, Download, Eye, Package, PackagePlus, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { productsApi, type Brand, type CatalogueStatus, type Category, type Product, type ProductFamily, type StockFilter, type Unit } from '../../../lib/products-api';
 import { AdjustStockDialog } from '../../../components/inventory/AdjustStockDialog';
 import { ReceiveInventoryDrawer } from '../../../components/inventory/ReceiveInventoryDrawer';
@@ -365,6 +366,14 @@ export default function ProductsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Link
+            href="/products/setup"
+            className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium"
+            style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}
+          >
+            <SlidersHorizontal size={15} strokeWidth={2} />
+            Catalogue setup
+          </Link>
           <button
             type="button"
             onClick={exportCsv}
