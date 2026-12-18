@@ -9,6 +9,7 @@ import { CreatePosSaleDto, SuspendOrderDto } from './dto/pos-sale.dto.js';
 import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, MarkPaidDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
 import { CreateReturnDto } from './dto/return.dto.js';
 import { ReturnsService } from './returns.service.js';
+import { PosSalesService } from './pos-sales.service.js';
 import { DocumentEditsService } from './document-edits.service.js';
 import { CreateEditRequestDto, DecideEditRequestDto } from './dto/edit-request.dto.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -20,6 +21,7 @@ import { parsePaging, sendTotal } from '../common/paging.js';
 export class DocumentsController {
   constructor(
     private documents: DocumentsService,
+    private pos: PosSalesService,
     private returns: ReturnsService,
     private edits: DocumentEditsService,
   ) {}
@@ -53,7 +55,7 @@ export class DocumentsController {
   @Permissions(Module.POS)
   @Get('suspended')
   listSuspended() {
-    return this.documents.listSuspended();
+    return this.pos.listSuspended();
   }
 
   // POS raises returns; Reports only reads the log of them.
@@ -126,14 +128,14 @@ export class DocumentsController {
   @Permissions(Module.POS)
   @Post('suspend')
   suspend(@Req() req: any, @Body() body: SuspendOrderDto) {
-    return this.documents.suspendOrder(req.user.sub, body);
+    return this.pos.suspendOrder(req.user.sub, body);
   }
 
   @UseGuards(PermissionsGuard)
   @Permissions(Module.POS)
   @Post('suspended/:id/discard')
   discardSuspended(@Param('id') id: string, @Req() req: any) {
-    return this.documents.discardSuspended(id, req.user.sub);
+    return this.pos.discardSuspended(id, req.user.sub);
   }
 
   @UseGuards(PermissionsGuard)
@@ -155,7 +157,7 @@ export class DocumentsController {
   @Permissions(Module.POS)
   @Post('pos-sale')
   posSale(@Req() req: any, @Body() body: CreatePosSaleDto) {
-    return this.documents.posSale(req.user.sub, req.user.role, body);
+    return this.pos.posSale(req.user.sub, req.user.role, body);
   }
 
   @UseGuards(PermissionsGuard)

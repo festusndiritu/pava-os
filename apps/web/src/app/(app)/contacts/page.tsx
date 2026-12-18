@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { Download, MessageCircle, Pencil, Phone, Plus, Search, UserSquare2, X } from 'lucide-react';
-import { contactsApi, type Contact } from '../../../lib/contacts-api';
+import { useCallback, useEffect, useState } from 'react';
+import { Download, MessageCircle, Pencil, Phone, Plus, Search, Tags, UserSquare2, X } from 'lucide-react';
+import { contactsApi, type Contact, type ContactRoleWithCount } from '../../../lib/contacts-api';
 import { ContactFormDrawer } from '../../../components/contacts/ContactFormDrawer';
+import { ManageRolesDialog } from '../../../components/contacts/ManageRolesDialog';
+import { Select } from '../../../components/ui/inputs';
 import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
@@ -21,15 +23,27 @@ export default function ContactsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [roleId, setRoleId] = useState('');
+  const [roles, setRoles] = useState<ContactRoleWithCount[]>([]);
+  const [managingRoles, setManagingRoles] = useState(false);
+
+  const loadRoles = useCallback(() => {
+    contactsApi.roles().then(setRoles).catch(() => {});
+  }, []);
+  useEffect(loadRoles, [loadRoles]);
+  // A role deleted elsewhere shouldn't leave the filter pointing at nothing.
+  useEffect(() => {
+    if (roleId && roles.length > 0 && !roles.some((r) => r.id === roleId)) setRoleId('');
+  }, [roles, roleId]);
 
   const debouncedSearch = useDebounced(search);
   const table = useServerTable<Contact>({
-    fetcher: (q) => contactsApi.listPage(debouncedSearch || undefined, { offset: q.offset, limit: q.limit }, q.sort),
-    deps: [debouncedSearch],
+    fetcher: (q) => contactsApi.listPage(debouncedSearch || undefined, roleId || undefined, { offset: q.offset, limit: q.limit }, q.sort),
+    deps: [debouncedSearch, roleId],
     defaultSort: { id: 'name', dir: 'asc' },
   });
   const { rows: contacts, reload: load } = table;
-  const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch]);
+  const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch, roleId]);
 
   function openEdit(c: Contact) {
     setEditing(c);
@@ -37,10 +51,10 @@ export default function ContactsPage() {
   }
 
   function exportRows(rows: Contact[], name: string) {
-    const head = ['Name', 'Company', 'Role', 'Phone', 'Alternative phone', 'Tags'];
+    const head = ['Name', 'Company', 'Roles', 'Phone', 'Alternative phone'];
     downloadCsv(
       `${name}-${new Date().toISOString().slice(0, 10)}.csv`,
-      [head, ...rows.map((c) => [c.name, c.company, c.role, c.phone, c.altPhone, c.tags.join('; ')])],
+      [head, ...rows.map((c) => [c.name, c.company, c.roles.map((r) => r.name).join('; '), c.phone, c.altPhone])],
     );
     toast.success(`Exported ${rows.length} contact${rows.length === 1 ? '' : 's'}`);
   }
@@ -48,7 +62,7 @@ export default function ContactsPage() {
   async function exportAll() {
     setExporting(true);
     try {
-      exportRows(await contactsApi.list(debouncedSearch || undefined), 'contacts');
+      exportRows(await contactsApi.list(debouncedSearch || undefined, roleId || undefined), 'contacts');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't export contacts");
     } finally {
@@ -74,7 +88,22 @@ export default function ContactsPage() {
         </>
       ),
     },
-    { id: 'role', header: 'Role', sortable: true, cell: (c) => <span style={{ color: 'var(--color-ink-600)' }}>{c.role ?? '—'}</span> },
+    {
+      id: 'roles',
+      header: 'Roles',
+      cell: (c) =>
+        c.roles.length === 0 ? (
+          <span style={{ color: 'var(--color-ink-600)' }}>—</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {c.roles.map((r) => (
+              <span key={r.id} className="rounded-full px-2 py-0.5 text-xs" style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-600)' }}>
+                {r.name}
+              </span>
+            ))}
+          </div>
+        ),
+    },
     {
       id: 'phone',
       header: 'Phone',
@@ -88,19 +117,6 @@ export default function ContactsPage() {
           <span style={{ color: 'var(--color-ink-600)' }}>—</span>
         ),
     },
-    {
-      id: 'tags',
-      header: 'Tags',
-      cell: (c) => (
-        <div className="flex flex-wrap gap-1">
-          {c.tags.map((t) => (
-            <span key={t} className="rounded-full px-2 py-0.5 text-xs" style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-600)' }}>
-              {t}
-            </span>
-          ))}
-        </div>
-      ),
-    },
   ];
 
   const renderCard = (c: Contact) => (
@@ -109,7 +125,7 @@ export default function ContactsPage() {
         {c.name}
       </p>
       <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
-        {[c.role, c.company, c.phone].filter(Boolean).join(' · ') || '—'}
+        {[c.roles.map((r) => r.name).join(', '), c.company, c.phone].filter(Boolean).join(' · ') || '—'}
       </p>
     </div>
   );
@@ -158,22 +174,31 @@ export default function ContactsPage() {
         </div>
       </div>
 
-      <div className="relative mt-5 max-w-sm">
-        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-        <input
-          type="search"
-          aria-label="Search contacts"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, company, or role"
-          className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-          style={inputStyle}
-        />
-        {search && (
-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-            <X size={14} strokeWidth={2} />
-          </button>
-        )}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-sm">
+          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
+          <input
+            type="search"
+            aria-label="Search contacts"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, company, or role"
+            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
+            style={inputStyle}
+          />
+          {search && (
+            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
+              <X size={14} strokeWidth={2} />
+            </button>
+          )}
+        </div>
+        <div className="w-48">
+          <Select aria-label="Filter by role" value={roleId} onChange={setRoleId} options={[{ value: '', label: 'All roles' }, ...roles.map((r) => ({ value: r.id, label: r.name, hint: String(r._count.contacts) }))]} style={inputStyle} />
+        </div>
+        <button type="button" onClick={() => setManagingRoles(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={buttonStyle}>
+          <Tags size={15} strokeWidth={2} />
+          Manage roles
+        </button>
       </div>
 
       <div className="mt-5">
@@ -187,20 +212,40 @@ export default function ContactsPage() {
           actions={actions}
           renderCard={renderCard}
           selection={selection}
-          selectAllMatching={() => contactsApi.list(debouncedSearch || undefined)}
+          selectAllMatching={() => contactsApi.list(debouncedSearch || undefined, roleId || undefined)}
           bulkActions={bulkActions}
           empty={
             <>
               <UserSquare2 size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
               <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-                {search ? 'No contacts match your search' : 'No contacts yet'}
+                {search || roleId ? 'No contacts match your search' : 'No contacts yet'}
               </p>
             </>
           }
         />
       </div>
 
-      <ContactFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} contact={editing} />
+      <ContactFormDrawer
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => {
+          load();
+          loadRoles();
+        }}
+        contact={editing}
+        roles={roles}
+        onRolesChanged={loadRoles}
+      />
+      {managingRoles && (
+        <ManageRolesDialog
+          roles={roles}
+          onClose={() => setManagingRoles(false)}
+          onChanged={() => {
+            loadRoles();
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }

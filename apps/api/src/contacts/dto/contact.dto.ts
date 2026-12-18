@@ -11,8 +11,9 @@ export class CreateContactDto {
   company?: string;
 
   @IsOptional()
-  @IsString()
-  role?: string;
+  @IsArray()
+  @IsString({ each: true })
+  roleIds?: string[];
 
   @OptionalKenyanPhone()
   phone?: string;
@@ -23,15 +24,6 @@ export class CreateContactDto {
   @IsOptional()
   @IsString()
   notes?: string;
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  tags?: string[];
-
-  @IsOptional()
-  @IsString()
-  followUpAt?: string;
 }
 
 export class UpdateContactDto {
@@ -45,8 +37,9 @@ export class UpdateContactDto {
   company?: string;
 
   @IsOptional()
-  @IsString()
-  role?: string;
+  @IsArray()
+  @IsString({ each: true })
+  roleIds?: string[];
 
   @OptionalKenyanPhone()
   phone?: string;
@@ -57,13 +50,10 @@ export class UpdateContactDto {
   @IsOptional()
   @IsString()
   notes?: string;
+}
 
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  tags?: string[];
-
-  @IsOptional()
+export class RoleNameDto {
   @IsString()
-  followUpAt?: string;
+  @Length(1, 60)
+  name!: string;
 }

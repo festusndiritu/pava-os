@@ -1,0 +1,958 @@
+diff --git a/apps/api/prisma/migrations/20261219100000_contact_roles/migration.sql b/apps/api/prisma/migrations/20261219100000_contact_roles/migration.sql
+new file mode 100644
+index 0000000..d67995d
+--- /dev/null
++++ b/apps/api/prisma/migrations/20261219100000_contact_roles/migration.sql
+@@ -0,0 +1,61 @@
++-- Contact roles become an editable list. The old free-text `role` and every tag are carried over as
++-- roles (matched case-insensitively), then the old columns are dropped. Take a database backup
++-- before deploying: dropping "tags" and "followUpAt" cannot be undone.
++
++-- CreateTable
++CREATE TABLE "ContactRole" (
++    "id" TEXT NOT NULL,
++    "name" TEXT NOT NULL,
++
++    CONSTRAINT "ContactRole_pkey" PRIMARY KEY ("id")
++);
++
++-- CreateTable
++CREATE TABLE "_ContactToContactRole" (
++    "A" TEXT NOT NULL,
++    "B" TEXT NOT NULL,
++
++    CONSTRAINT "_ContactToContactRole_AB_pkey" PRIMARY KEY ("A","B")
++);
++
++-- CreateIndex
++CREATE UNIQUE INDEX "ContactRole_name_key" ON "ContactRole"("name");
++
++-- CreateIndex
++CREATE INDEX "_ContactToContactRole_B_index" ON "_ContactToContactRole"("B");
++
++-- AddForeignKey
++ALTER TABLE "_ContactToContactRole" ADD CONSTRAINT "_ContactToContactRole_A_fkey" FOREIGN KEY ("A") REFERENCES "Contact"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++
++-- AddForeignKey
++ALTER TABLE "_ContactToContactRole" ADD CONSTRAINT "_ContactToContactRole_B_fkey" FOREIGN KEY ("B") REFERENCES "ContactRole"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++
++-- Backfill: one role per distinct old role/tag text (first spelling wins).
++INSERT INTO "ContactRole" ("id", "name")
++SELECT gen_random_uuid()::text, picked.v
++FROM (
++    SELECT DISTINCT ON (lower(old.v)) old.v
++    FROM (
++        SELECT btrim("role") AS v FROM "Contact"
++        UNION ALL
++        SELECT btrim(t) AS v FROM "Contact", unnest("tags") AS t
++    ) AS old
++    WHERE old.v IS NOT NULL AND old.v <> ''
++    ORDER BY lower(old.v), old.v
++) AS picked;
++
++-- Backfill: give every contact the roles that match its old role and tags.
++INSERT INTO "_ContactToContactRole" ("A", "B")
++SELECT DISTINCT c."id", r."id"
++FROM "Contact" c
++CROSS JOIN LATERAL (
++    SELECT btrim(c."role") AS v
++    UNION ALL
++    SELECT btrim(t) FROM unnest(c."tags") AS t
++) AS old
++JOIN "ContactRole" r ON lower(r."name") = lower(old.v);
++
++-- AlterTable
++ALTER TABLE "Contact" DROP COLUMN "role",
++DROP COLUMN "tags",
++DROP COLUMN "followUpAt";
+diff --git a/apps/api/prisma/schema.prisma b/apps/api/prisma/schema.prisma
+index cb62bf8..26f39ba 100644
+--- a/apps/api/prisma/schema.prisma
++++ b/apps/api/prisma/schema.prisma
+@@ -450,23 +450,28 @@ model Lead {
+ 
+ // Operational phone book: suppliers, drivers, technicians (brief §32)
+ model Contact {
+-  id          String    @id @default(cuid())
++  id          String        @id @default(cuid())
+   name        String
+   company     String?
+-  role        String?
+   phone       String?
+   altPhone    String?
+   notes       String?
+-  tags        String[]  @default([])
+-  followUpAt  DateTime?
+-  active      Boolean   @default(true)
++  roles       ContactRole[]
++  active      Boolean       @default(true)
+   createdById String
+-  createdBy   User      @relation("ContactCreatedBy", fields: [createdById], references: [id])
+-  createdAt   DateTime  @default(now())
++  createdBy   User          @relation("ContactCreatedBy", fields: [createdById], references: [id])
++  createdAt   DateTime      @default(now())
+ 
+   @@index([active])
+ }
+ 
++// The editable list of roles a contact can have (Supplier, Driver, ...). A contact can hold several.
++model ContactRole {
++  id       String    @id @default(cuid())
++  name     String    @unique
++  contacts Contact[]
++}
++
+ // Quote -> Invoice -> Receipt is ONE record; status tracks its lifecycle.
+ model Document {
+   id                 String         @id @default(cuid())
+diff --git a/apps/api/src/contacts/contacts.controller.ts b/apps/api/src/contacts/contacts.controller.ts
+index dd315b8..0515e92 100644
+--- a/apps/api/src/contacts/contacts.controller.ts
++++ b/apps/api/src/contacts/contacts.controller.ts
+@@ -6,7 +6,7 @@ import { Permissions } from '../auth/permissions.decorator.js';
+ import { RolesGuard } from '../auth/roles.guard.js';
+ import { Roles } from '../auth/roles.decorator.js';
+ import { Module, Role } from '../../generated/prisma/client.js';
+-import { CreateContactDto, UpdateContactDto } from './dto/contact.dto.js';
++import { CreateContactDto, RoleNameDto, UpdateContactDto } from './dto/contact.dto.js';
+ import { parsePaging, sendTotal } from '../common/paging.js';
+ 
+ @UseGuards(JwtAuthGuard)
+@@ -22,15 +22,45 @@ export class ContactsController {
+     @Res({ passthrough: true }) res: { setHeader(name: string, value: string | number): unknown },
+     @Query('search') search?: string,
+     @Query('status') status?: 'active' | 'archived' | 'all',
++    @Query('roleId') roleId?: string,
+     @Query('sort') sort?: string,
+     @Query('limit') limit?: string,
+     @Query('offset') offset?: string,
+   ) {
+-    const { rows, total } = await this.contacts.findPage(search, status, { sort, ...parsePaging(limit, offset) });
++    const { rows, total } = await this.contacts.findPage(search, status, { sort, roleId, ...parsePaging(limit, offset) });
+     sendTotal(res, total);
+     return rows;
+   }
+ 
++  // The editable list of roles. These sit before the ':id' routes so "roles" is never read as an id.
++  @UseGuards(PermissionsGuard)
++  @Permissions(Module.CONTACTS)
++  @Get('roles')
++  listRoles() {
++    return this.contacts.listRoles();
++  }
++
++  @UseGuards(PermissionsGuard)
++  @Permissions(Module.CONTACTS)
++  @Post('roles')
++  createRole(@Body() body: RoleNameDto) {
++    return this.contacts.createRole(body.name);
++  }
++
++  @UseGuards(PermissionsGuard)
++  @Permissions(Module.CONTACTS)
++  @Patch('roles/:id')
++  renameRole(@Param('id') id: string, @Body() body: RoleNameDto) {
++    return this.contacts.renameRole(id, body.name);
++  }
++
++  @UseGuards(PermissionsGuard)
++  @Permissions(Module.CONTACTS)
++  @Delete('roles/:id')
++  deleteRole(@Param('id') id: string) {
++    return this.contacts.deleteRole(id);
++  }
++
+   @UseGuards(PermissionsGuard)
+   @Permissions(Module.CONTACTS)
+   @Get(':id')
+diff --git a/apps/api/src/contacts/contacts.service.ts b/apps/api/src/contacts/contacts.service.ts
+index 0b81062..bd1cc2f 100644
+--- a/apps/api/src/contacts/contacts.service.ts
++++ b/apps/api/src/contacts/contacts.service.ts
+@@ -7,19 +7,16 @@ import { nullsLast, parseSort, type SortDir } from '../common/paging.js';
+ interface ContactInput {
+   name: string;
+   company?: string;
+-  role?: string;
++  roleIds?: string[];
+   phone?: string;
+   altPhone?: string;
+   notes?: string;
+-  tags?: string[];
+-  followUpAt?: string;
+ }
+ 
+ // What a table header can sort contacts by (`field:dir`, see parseSort).
+ const SORT_FIELDS: Record<string, (dir: SortDir) => object> = {
+   name: (d) => ({ name: d }),
+   company: (d) => ({ company: nullsLast(d) }),
+-  role: (d) => ({ role: nullsLast(d) }),
+   phone: (d) => ({ phone: nullsLast(d) }),
+ };
+ 
+@@ -36,19 +33,20 @@ export class ContactsService {
+     private audit: AuditService,
+   ) {}
+ 
+-  async findAll(search?: string, status: 'active' | 'archived' | 'all' = 'active', paging: { sort?: string; limit?: number; offset?: number } = {}) {
++  async findAll(search?: string, status: 'active' | 'archived' | 'all' = 'active', paging: { sort?: string; limit?: number; offset?: number; roleId?: string } = {}) {
+     return (await this.findPage(search, status, paging)).rows;
+   }
+ 
+-  async findPage(search?: string, status: 'active' | 'archived' | 'all' = 'active', paging: { sort?: string; limit?: number; offset?: number } = {}) {
++  async findPage(search?: string, status: 'active' | 'archived' | 'all' = 'active', paging: { sort?: string; limit?: number; offset?: number; roleId?: string } = {}) {
+     const where = {
+       ...(status === 'all' ? {} : { active: status === 'archived' ? false : true }),
++      ...(paging.roleId ? { roles: { some: { id: paging.roleId } } } : {}),
+       ...(search
+         ? {
+             OR: [
+               { name: { contains: search, mode: 'insensitive' as const } },
+               { company: { contains: search, mode: 'insensitive' as const } },
+-              { role: { contains: search, mode: 'insensitive' as const } },
++              { roles: { some: { name: { contains: search, mode: 'insensitive' as const } } } },
+               { phone: { contains: normalizePhoneSearch(search) } },
+             ],
+           }
+@@ -57,6 +55,7 @@ export class ContactsService {
+     const [rows, counted] = await Promise.all([
+       this.prisma.contact.findMany({
+         where,
++        include: { roles: { orderBy: { name: 'asc' as const } } },
+         orderBy: orderByFor(paging.sort),
+         ...(paging.limit ? { take: paging.limit, skip: paging.offset ?? 0 } : {}),
+       }),
+@@ -66,26 +65,67 @@ export class ContactsService {
+   }
+ 
+   async findOne(id: string) {
+-    const contact = await this.prisma.contact.findUnique({ where: { id } });
++    const contact = await this.prisma.contact.findUnique({ where: { id }, include: { roles: { orderBy: { name: 'asc' } } } });
+     if (!contact) throw new NotFoundException('Contact not found');
+     return contact;
+   }
+ 
+   create(createdById: string, data: ContactInput) {
+-    const { followUpAt, ...rest } = data;
++    const { roleIds, ...rest } = data;
+     return this.prisma.contact.create({
+-      data: { ...rest, followUpAt: followUpAt ? new Date(followUpAt) : undefined, createdById },
++      data: { ...rest, createdById, ...(roleIds ? { roles: { connect: roleIds.map((id) => ({ id })) } } : {}) },
++      include: { roles: true },
+     });
+   }
+ 
+   update(id: string, data: Partial<ContactInput>) {
+-    const { followUpAt, ...rest } = data;
++    const { roleIds, ...rest } = data;
+     return this.prisma.contact.update({
+       where: { id },
+-      data: { ...rest, ...(followUpAt ? { followUpAt: new Date(followUpAt) } : followUpAt === null ? { followUpAt: null } : {}) },
++      data: { ...rest, ...(roleIds ? { roles: { set: roleIds.map((rid) => ({ id: rid })) } } : {}) },
++      include: { roles: true },
+     });
+   }
+ 
++  // --- The editable list of roles ---------------------------------------------------------------
++  listRoles() {
++    return this.prisma.contactRole.findMany({
++      orderBy: { name: 'asc' },
++      select: { id: true, name: true, _count: { select: { contacts: { where: { active: true } } } } },
++    });
++  }
++
++  private async assertRoleNameFree(name: string, exceptId?: string) {
++    const clash = await this.prisma.contactRole.findFirst({
++      where: { name: { equals: name, mode: 'insensitive' }, ...(exceptId ? { id: { not: exceptId } } : {}) },
++    });
++    if (clash) throw new BadRequestException(`There is already a role called "${clash.name}"`);
++  }
++
++  async createRole(name: string) {
++    const trimmed = name.trim();
++    if (!trimmed) throw new BadRequestException('Give the role a name');
++    await this.assertRoleNameFree(trimmed);
++    return this.prisma.contactRole.create({ data: { name: trimmed } });
++  }
++
++  async renameRole(id: string, name: string) {
++    const trimmed = name.trim();
++    if (!trimmed) throw new BadRequestException('Give the role a name');
++    const role = await this.prisma.contactRole.findUnique({ where: { id } });
++    if (!role) throw new NotFoundException('Role not found');
++    await this.assertRoleNameFree(trimmed, id);
++    return this.prisma.contactRole.update({ where: { id }, data: { name: trimmed } });
++  }
++
++  // Deleting a role only takes it off the contacts that had it; the contacts stay.
++  async deleteRole(id: string) {
++    const role = await this.prisma.contactRole.findUnique({ where: { id } });
++    if (!role) throw new NotFoundException('Role not found');
++    await this.prisma.contactRole.delete({ where: { id } });
++    return { deleted: true };
++  }
++
+   async archive(id: string, actorId: string) {
+     const contact = await this.findOne(id);
+     const updated = await this.prisma.contact.update({ where: { id }, data: { active: false } });
+diff --git a/apps/api/src/contacts/dto/contact.dto.ts b/apps/api/src/contacts/dto/contact.dto.ts
+index 9e77b94..efdc629 100644
+--- a/apps/api/src/contacts/dto/contact.dto.ts
++++ b/apps/api/src/contacts/dto/contact.dto.ts
+@@ -11,8 +11,9 @@ export class CreateContactDto {
+   company?: string;
+ 
+   @IsOptional()
+-  @IsString()
+-  role?: string;
++  @IsArray()
++  @IsString({ each: true })
++  roleIds?: string[];
+ 
+   @OptionalKenyanPhone()
+   phone?: string;
+@@ -23,15 +24,6 @@ export class CreateContactDto {
+   @IsOptional()
+   @IsString()
+   notes?: string;
+-
+-  @IsOptional()
+-  @IsArray()
+-  @IsString({ each: true })
+-  tags?: string[];
+-
+-  @IsOptional()
+-  @IsString()
+-  followUpAt?: string;
+ }
+ 
+ export class UpdateContactDto {
+@@ -45,8 +37,9 @@ export class UpdateContactDto {
+   company?: string;
+ 
+   @IsOptional()
+-  @IsString()
+-  role?: string;
++  @IsArray()
++  @IsString({ each: true })
++  roleIds?: string[];
+ 
+   @OptionalKenyanPhone()
+   phone?: string;
+@@ -57,13 +50,10 @@ export class UpdateContactDto {
+   @IsOptional()
+   @IsString()
+   notes?: string;
++}
+ 
+-  @IsOptional()
+-  @IsArray()
+-  @IsString({ each: true })
+-  tags?: string[];
+-
+-  @IsOptional()
++export class RoleNameDto {
+   @IsString()
+-  followUpAt?: string;
++  @Length(1, 60)
++  name!: string;
+ }
+diff --git a/apps/web/src/app/(app)/contacts/page.tsx b/apps/web/src/app/(app)/contacts/page.tsx
+index 6843f20..2743ead 100644
+--- a/apps/web/src/app/(app)/contacts/page.tsx
++++ b/apps/web/src/app/(app)/contacts/page.tsx
+@@ -1,9 +1,11 @@
+ 'use client';
+ 
+-import { useState } from 'react';
+-import { Download, MessageCircle, Pencil, Phone, Plus, Search, UserSquare2, X } from 'lucide-react';
+-import { contactsApi, type Contact } from '../../../lib/contacts-api';
++import { useCallback, useEffect, useState } from 'react';
++import { Download, MessageCircle, Pencil, Phone, Plus, Search, Tags, UserSquare2, X } from 'lucide-react';
++import { contactsApi, type Contact, type ContactRoleWithCount } from '../../../lib/contacts-api';
+ import { ContactFormDrawer } from '../../../components/contacts/ContactFormDrawer';
++import { ManageRolesDialog } from '../../../components/contacts/ManageRolesDialog';
++import { Select } from '../../../components/ui/inputs';
+ import { useDebounced } from '../../../lib/use-debounced';
+ import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
+ import { downloadCsv } from '../../../lib/csv';
+@@ -21,15 +23,27 @@ export default function ContactsPage() {
+   const [formOpen, setFormOpen] = useState(false);
+   const [editing, setEditing] = useState<Contact | null>(null);
+   const [exporting, setExporting] = useState(false);
++  const [roleId, setRoleId] = useState('');
++  const [roles, setRoles] = useState<ContactRoleWithCount[]>([]);
++  const [managingRoles, setManagingRoles] = useState(false);
++
++  const loadRoles = useCallback(() => {
++    contactsApi.roles().then(setRoles).catch(() => {});
++  }, []);
++  useEffect(loadRoles, [loadRoles]);
++  // A role deleted elsewhere shouldn't leave the filter pointing at nothing.
++  useEffect(() => {
++    if (roleId && roles.length > 0 && !roles.some((r) => r.id === roleId)) setRoleId('');
++  }, [roles, roleId]);
+ 
+   const debouncedSearch = useDebounced(search);
+   const table = useServerTable<Contact>({
+-    fetcher: (q) => contactsApi.listPage(debouncedSearch || undefined, { offset: q.offset, limit: q.limit }, q.sort),
+-    deps: [debouncedSearch],
++    fetcher: (q) => contactsApi.listPage(debouncedSearch || undefined, roleId || undefined, { offset: q.offset, limit: q.limit }, q.sort),
++    deps: [debouncedSearch, roleId],
+     defaultSort: { id: 'name', dir: 'asc' },
+   });
+   const { rows: contacts, reload: load } = table;
+-  const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch]);
++  const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch, roleId]);
+ 
+   function openEdit(c: Contact) {
+     setEditing(c);
+@@ -37,10 +51,10 @@ export default function ContactsPage() {
+   }
+ 
+   function exportRows(rows: Contact[], name: string) {
+-    const head = ['Name', 'Company', 'Role', 'Phone', 'Alternative phone', 'Tags'];
++    const head = ['Name', 'Company', 'Roles', 'Phone', 'Alternative phone'];
+     downloadCsv(
+       `${name}-${new Date().toISOString().slice(0, 10)}.csv`,
+-      [head, ...rows.map((c) => [c.name, c.company, c.role, c.phone, c.altPhone, c.tags.join('; ')])],
++      [head, ...rows.map((c) => [c.name, c.company, c.roles.map((r) => r.name).join('; '), c.phone, c.altPhone])],
+     );
+     toast.success(`Exported ${rows.length} contact${rows.length === 1 ? '' : 's'}`);
+   }
+@@ -48,7 +62,7 @@ export default function ContactsPage() {
+   async function exportAll() {
+     setExporting(true);
+     try {
+-      exportRows(await contactsApi.list(debouncedSearch || undefined), 'contacts');
++      exportRows(await contactsApi.list(debouncedSearch || undefined, roleId || undefined), 'contacts');
+     } catch (err) {
+       toast.error(err instanceof ApiError ? err.message : "Couldn't export contacts");
+     } finally {
+@@ -74,7 +88,22 @@ export default function ContactsPage() {
+         </>
+       ),
+     },
+-    { id: 'role', header: 'Role', sortable: true, cell: (c) => <span style={{ color: 'var(--color-ink-600)' }}>{c.role ?? '—'}</span> },
++    {
++      id: 'roles',
++      header: 'Roles',
++      cell: (c) =>
++        c.roles.length === 0 ? (
++          <span style={{ color: 'var(--color-ink-600)' }}>—</span>
++        ) : (
++          <div className="flex flex-wrap gap-1">
++            {c.roles.map((r) => (
++              <span key={r.id} className="rounded-full px-2 py-0.5 text-xs" style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-600)' }}>
++                {r.name}
++              </span>
++            ))}
++          </div>
++        ),
++    },
+     {
+       id: 'phone',
+       header: 'Phone',
+@@ -88,19 +117,6 @@ export default function ContactsPage() {
+           <span style={{ color: 'var(--color-ink-600)' }}>—</span>
+         ),
+     },
+-    {
+-      id: 'tags',
+-      header: 'Tags',
+-      cell: (c) => (
+-        <div className="flex flex-wrap gap-1">
+-          {c.tags.map((t) => (
+-            <span key={t} className="rounded-full px-2 py-0.5 text-xs" style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-600)' }}>
+-              {t}
+-            </span>
+-          ))}
+-        </div>
+-      ),
+-    },
+   ];
+ 
+   const renderCard = (c: Contact) => (
+@@ -109,7 +125,7 @@ export default function ContactsPage() {
+         {c.name}
+       </p>
+       <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
+-        {[c.role, c.company, c.phone].filter(Boolean).join(' · ') || '—'}
++        {[c.roles.map((r) => r.name).join(', '), c.company, c.phone].filter(Boolean).join(' · ') || '—'}
+       </p>
+     </div>
+   );
+@@ -158,22 +174,31 @@ export default function ContactsPage() {
+         </div>
+       </div>
+ 
+-      <div className="relative mt-5 max-w-sm">
+-        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
+-        <input
+-          type="search"
+-          aria-label="Search contacts"
+-          value={search}
+-          onChange={(e) => setSearch(e.target.value)}
+-          placeholder="Search by name, company, or role"
+-          className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
+-          style={inputStyle}
+-        />
+-        {search && (
+-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
+-            <X size={14} strokeWidth={2} />
+-          </button>
+-        )}
++      <div className="mt-5 flex flex-wrap items-center gap-2">
++        <div className="relative w-full max-w-sm">
++          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
++          <input
++            type="search"
++            aria-label="Search contacts"
++            value={search}
++            onChange={(e) => setSearch(e.target.value)}
++            placeholder="Search by name, company, or role"
++            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
++            style={inputStyle}
++          />
++          {search && (
++            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
++              <X size={14} strokeWidth={2} />
++            </button>
++          )}
++        </div>
++        <div className="w-48">
++          <Select aria-label="Filter by role" value={roleId} onChange={setRoleId} options={[{ value: '', label: 'All roles' }, ...roles.map((r) => ({ value: r.id, label: r.name, hint: String(r._count.contacts) }))]} style={inputStyle} />
++        </div>
++        <button type="button" onClick={() => setManagingRoles(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={buttonStyle}>
++          <Tags size={15} strokeWidth={2} />
++          Manage roles
++        </button>
+       </div>
+ 
+       <div className="mt-5">
+@@ -187,20 +212,40 @@ export default function ContactsPage() {
+           actions={actions}
+           renderCard={renderCard}
+           selection={selection}
+-          selectAllMatching={() => contactsApi.list(debouncedSearch || undefined)}
++          selectAllMatching={() => contactsApi.list(debouncedSearch || undefined, roleId || undefined)}
+           bulkActions={bulkActions}
+           empty={
+             <>
+               <UserSquare2 size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
+               <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
+-                {search ? 'No contacts match your search' : 'No contacts yet'}
++                {search || roleId ? 'No contacts match your search' : 'No contacts yet'}
+               </p>
+             </>
+           }
+         />
+       </div>
+ 
+-      <ContactFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} contact={editing} />
++      <ContactFormDrawer
++        open={formOpen}
++        onClose={() => setFormOpen(false)}
++        onSaved={() => {
++          load();
++          loadRoles();
++        }}
++        contact={editing}
++        roles={roles}
++        onRolesChanged={loadRoles}
++      />
++      {managingRoles && (
++        <ManageRolesDialog
++          roles={roles}
++          onClose={() => setManagingRoles(false)}
++          onChanged={() => {
++            loadRoles();
++            load();
++          }}
++        />
++      )}
+     </div>
+   );
+ }
+diff --git a/apps/web/src/components/contacts/ContactFormDrawer.tsx b/apps/web/src/components/contacts/ContactFormDrawer.tsx
+index 2e70e0d..4e61e2c 100644
+--- a/apps/web/src/components/contacts/ContactFormDrawer.tsx
++++ b/apps/web/src/components/contacts/ContactFormDrawer.tsx
+@@ -1,8 +1,9 @@
+ 'use client';
+ 
+ import { FormEvent, useEffect, useState } from 'react';
++import { Plus } from 'lucide-react';
+ import { Drawer } from '../ui/Drawer';
+-import { contactsApi, type Contact } from '../../lib/contacts-api';
++import { contactsApi, type Contact, type ContactRole } from '../../lib/contacts-api';
+ import { ApiError } from '../../lib/api';
+ import { PhoneInput } from '../ui/inputs';
+ import { toast } from '../ui/Toast';
+@@ -11,30 +12,55 @@ const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(-
+ const labelClass = 'mb-1.5 block text-xs font-semibold uppercase';
+ const labelStyle = { color: 'var(--color-ink-600)', letterSpacing: '0.06em' };
+ 
+-export function ContactFormDrawer({ open, onClose, onSaved, contact }: { open: boolean; onClose: () => void; onSaved: () => void; contact: Contact | null }) {
++export function ContactFormDrawer({ open, onClose, onSaved, contact, roles, onRolesChanged }: { open: boolean; onClose: () => void; onSaved: () => void; contact: Contact | null; roles: ContactRole[]; onRolesChanged: () => void }) {
+   const isEdit = !!contact;
+   const [name, setName] = useState('');
+   const [company, setCompany] = useState('');
+-  const [role, setRole] = useState('');
++  const [roleIds, setRoleIds] = useState<string[]>([]);
++  const [newRole, setNewRole] = useState('');
++  const [addingRole, setAddingRole] = useState(false);
+   const [phone, setPhone] = useState('');
+   const [altPhone, setAltPhone] = useState('');
+   const [notes, setNotes] = useState('');
+-  const [tags, setTags] = useState('');
+-  const [followUpAt, setFollowUpAt] = useState('');
+   const [saving, setSaving] = useState(false);
+ 
+   useEffect(() => {
+     if (!open) return;
+     setName(contact?.name ?? '');
+     setCompany(contact?.company ?? '');
+-    setRole(contact?.role ?? '');
++    setRoleIds(contact?.roles.map((r) => r.id) ?? []);
++    setNewRole('');
+     setPhone(contact?.phone ?? '');
+     setAltPhone(contact?.altPhone ?? '');
+     setNotes(contact?.notes ?? '');
+-    setTags(contact?.tags.join(', ') ?? '');
+-    setFollowUpAt(contact?.followUpAt ? contact.followUpAt.slice(0, 10) : '');
+   }, [open, contact]);
+ 
++  function toggleRole(id: string) {
++    setRoleIds((prev) => (prev.includes(id) ? prev.filter((r) => r !== id) : [...prev, id]));
++  }
++
++  async function addRole() {
++    const name = newRole.trim();
++    if (!name) return;
++    const existing = roles.find((r) => r.name.toLowerCase() === name.toLowerCase());
++    if (existing) {
++      setRoleIds((prev) => (prev.includes(existing.id) ? prev : [...prev, existing.id]));
++      setNewRole('');
++      return;
++    }
++    setAddingRole(true);
++    try {
++      const created = await contactsApi.createRole(name);
++      onRolesChanged();
++      setRoleIds((prev) => [...prev, created.id]);
++      setNewRole('');
++    } catch (err) {
++      toast.error(err instanceof ApiError ? err.message : "Couldn't add role");
++    } finally {
++      setAddingRole(false);
++    }
++  }
++
+   async function handleSubmit(e: FormEvent) {
+     e.preventDefault();
+     setSaving(true);
+@@ -42,14 +68,12 @@ export function ContactFormDrawer({ open, onClose, onSaved, contact }: { open: b
+       const payload = {
+         name,
+         company: company || undefined,
+-        role: role || undefined,
++        roleIds,
+         phone: phone || undefined,
+         altPhone: altPhone || undefined,
+         notes: notes || undefined,
+-        tags: tags ? tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+-        followUpAt: followUpAt || undefined,
+       };
+-      if (isEdit && contact) await contactsApi.update(contact.id, { ...payload, company: company || null, role: role || null, phone: phone || null, altPhone: altPhone || null, notes: notes || null, followUpAt: followUpAt || null });
++      if (isEdit && contact) await contactsApi.update(contact.id, { ...payload, company: company || null, phone: phone || null, altPhone: altPhone || null, notes: notes || null });
+       else await contactsApi.create(payload);
+       toast.success('Contact saved');
+       onSaved();
+@@ -80,15 +104,9 @@ export function ContactFormDrawer({ open, onClose, onSaved, contact }: { open: b
+           <label htmlFor="contactformdrawer-name" className={labelClass} style={labelStyle}>Name</label>
+           <input id="contactformdrawer-name" required value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+         </div>
+-        <div className="grid grid-cols-2 gap-3">
+-          <div>
+-            <label htmlFor="contactformdrawer-company" className={labelClass} style={labelStyle}>Company</label>
+-            <input id="contactformdrawer-company" value={company} onChange={(e) => setCompany(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+-          </div>
+-          <div>
+-            <label htmlFor="contactformdrawer-role-type" className={labelClass} style={labelStyle}>Role / type</label>
+-            <input id="contactformdrawer-role-type" value={role} onChange={(e) => setRole(e.target.value)} placeholder="e.g. Supplier, Driver, Technician" className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+-          </div>
++        <div>
++          <label htmlFor="contactformdrawer-company" className={labelClass} style={labelStyle}>Company</label>
++          <input id="contactformdrawer-company" value={company} onChange={(e) => setCompany(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+         </div>
+         <div className="grid grid-cols-2 gap-3">
+           <div>
+@@ -101,12 +119,44 @@ export function ContactFormDrawer({ open, onClose, onSaved, contact }: { open: b
+           </div>
+         </div>
+         <div>
+-          <label htmlFor="contactformdrawer-tags-comma-separated" className={labelClass} style={labelStyle}>Tags (comma-separated)</label>
+-          <input id="contactformdrawer-tags-comma-separated" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="e.g. reliable, cash-only" className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+-        </div>
+-        <div>
+-          <label htmlFor="contactformdrawer-follow-up-date" className={labelClass} style={labelStyle}>Follow-up date</label>
+-          <input id="contactformdrawer-follow-up-date" type="date" value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
++          <span id="contactformdrawer-roles" className={labelClass} style={labelStyle}>Roles</span>
++          <div role="group" aria-labelledby="contactformdrawer-roles" className="flex flex-wrap gap-1.5">
++            {roles.map((r) => {
++              const on = roleIds.includes(r.id);
++              return (
++                <button
++                  key={r.id}
++                  type="button"
++                  aria-pressed={on}
++                  onClick={() => toggleRole(r.id)}
++                  className="min-h-8 pointer-coarse:min-h-10 rounded-full border px-3 text-sm"
++                  style={on ? { borderColor: 'var(--color-accent)', backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-accent)' } : { borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}
++                >
++                  {r.name}
++                </button>
++              );
++            })}
++          </div>
++          <div className="mt-2 flex gap-1.5">
++            <input
++              aria-label="New role name"
++              value={newRole}
++              disabled={addingRole}
++              onChange={(e) => setNewRole(e.target.value)}
++              onKeyDown={(e) => {
++                if (e.key === 'Enter') {
++                  e.preventDefault();
++                  void addRole();
++                }
++              }}
++              placeholder="Add a role, e.g. Supplier"
++              className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
++              style={inputStyle}
++            />
++            <button type="button" onClick={() => void addRole()} disabled={addingRole || !newRole.trim()} aria-label="Add role" className="flex icon-btn shrink-0 items-center justify-center rounded-md border disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
++              <Plus size={15} strokeWidth={2} />
++            </button>
++          </div>
+         </div>
+         <div>
+           <label htmlFor="contactformdrawer-notes" className={labelClass} style={labelStyle}>Notes</label>
+diff --git a/apps/web/src/components/contacts/ManageRolesDialog.tsx b/apps/web/src/components/contacts/ManageRolesDialog.tsx
+new file mode 100644
+index 0000000..d9f09af
+--- /dev/null
++++ b/apps/web/src/components/contacts/ManageRolesDialog.tsx
+@@ -0,0 +1,141 @@
++'use client';
++
++import { useState } from 'react';
++import { Check, Plus, Trash2, X } from 'lucide-react';
++import { Modal } from '../ui/Modal';
++import { ConfirmDialog } from '../ui/ConfirmDialog';
++import { toast } from '../ui/Toast';
++import { ApiError } from '../../lib/api';
++import { contactsApi, type ContactRoleWithCount } from '../../lib/contacts-api';
++
++const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
++const fieldClass = 'min-h-10 pointer-coarse:min-h-11 w-full rounded-md border px-3 text-sm outline-none focus:border-[var(--color-accent)]';
++const iconBtn = 'flex icon-btn shrink-0 items-center justify-center rounded-md border';
++
++/** Rename, add and remove the roles a contact can have. Removing a role never removes contacts. */
++export function ManageRolesDialog({ roles, onClose, onChanged }: { roles: ContactRoleWithCount[]; onClose: () => void; onChanged: () => void }) {
++  const [edits, setEdits] = useState<Record<string, string>>({});
++  const [newName, setNewName] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [removing, setRemoving] = useState<ContactRoleWithCount | null>(null);
++
++  async function run(task: () => Promise<unknown>, failMessage: string) {
++    setBusy(true);
++    try {
++      await task();
++      onChanged();
++      return true;
++    } catch (err) {
++      toast.error(err instanceof ApiError ? err.message : failMessage);
++      return false;
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  async function rename(role: ContactRoleWithCount) {
++    const name = (edits[role.id] ?? role.name).trim();
++    if (!name || name === role.name) return;
++    if (await run(() => contactsApi.renameRole(role.id, name), "Couldn't rename role")) {
++      setEdits(({ [role.id]: _dropped, ...rest }) => rest);
++    }
++  }
++
++  async function add() {
++    const name = newName.trim();
++    if (!name) return;
++    if (await run(() => contactsApi.createRole(name), "Couldn't add role")) setNewName('');
++  }
++
++  return (
++    <>
++      <Modal onClose={onClose} label="Manage roles" placement="center" dismissOnBackdrop={false} className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-md">
++        <div className="flex items-center justify-between border-b px-5 py-3.5" style={{ borderColor: 'var(--color-border)' }}>
++          <h2 className="text-base font-semibold" style={{ color: 'var(--color-ink-900)' }}>
++            Manage roles
++          </h2>
++          <button type="button" onClick={onClose} aria-label="Close" className="flex icon-btn items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
++            <X size={16} strokeWidth={2} />
++          </button>
++        </div>
++
++        <div className="flex flex-col gap-2 overflow-y-auto px-5 py-4">
++          {roles.length === 0 && (
++            <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
++              No roles yet. Add one below, for example Supplier or Driver.
++            </p>
++          )}
++          {roles.map((r) => {
++            const value = edits[r.id] ?? r.name;
++            const changed = value.trim() !== r.name && value.trim() !== '';
++            return (
++              <div key={r.id} className="flex items-center gap-1.5">
++                <input
++                  aria-label={`Rename ${r.name}`}
++                  value={value}
++                  disabled={busy}
++                  onChange={(e) => setEdits((prev) => ({ ...prev, [r.id]: e.target.value }))}
++                  onKeyDown={(e) => {
++                    if (e.key === 'Enter') {
++                      e.preventDefault();
++                      void rename(r);
++                    }
++                  }}
++                  className={fieldClass}
++                  style={inputStyle}
++                />
++                <span className="w-14 shrink-0 text-right text-xs" style={{ color: 'var(--color-ink-600)' }}>
++                  {r._count.contacts} {r._count.contacts === 1 ? 'contact' : 'contacts'}
++                </span>
++                {changed && (
++                  <button type="button" onClick={() => void rename(r)} disabled={busy} aria-label={`Save name for ${r.name}`} className={iconBtn} style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent)' }}>
++                    <Check size={15} strokeWidth={2} />
++                  </button>
++                )}
++                <button type="button" onClick={() => setRemoving(r)} disabled={busy} aria-label={`Delete ${r.name}`} className={iconBtn} style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
++                  <Trash2 size={15} strokeWidth={2} />
++                </button>
++              </div>
++            );
++          })}
++        </div>
++
++        <div className="flex items-center gap-1.5 border-t px-5 py-3.5" style={{ borderColor: 'var(--color-border)' }}>
++          <input
++            aria-label="New role name"
++            value={newName}
++            disabled={busy}
++            onChange={(e) => setNewName(e.target.value)}
++            onKeyDown={(e) => {
++              if (e.key === 'Enter') {
++                e.preventDefault();
++                void add();
++              }
++            }}
++            placeholder="New role, e.g. Supplier"
++            className={fieldClass}
++            style={inputStyle}
++          />
++          <button type="button" onClick={() => void add()} disabled={busy || !newName.trim()} className="flex min-h-10 pointer-coarse:min-h-11 shrink-0 items-center gap-1 rounded-md px-3 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
++            <Plus size={15} strokeWidth={2} />
++            Add
++          </button>
++        </div>
++      </Modal>
++
++      {removing && (
++        <ConfirmDialog
++          title={`Delete “${removing.name}”?`}
++          description={removing._count.contacts > 0 ? `It will be taken off ${removing._count.contacts} contact${removing._count.contacts === 1 ? '' : 's'}. The contacts themselves stay.` : 'No contacts have this role.'}
++          confirmLabel="Delete role"
++          busy={busy}
++          onCancel={() => setRemoving(null)}
++          onConfirm={async () => {
++            const role = removing;
++            if (await run(() => contactsApi.deleteRole(role.id), "Couldn't delete role")) setRemoving(null);
++          }}
++        />
++      )}
++    </>
++  );
++}
+diff --git a/apps/web/src/lib/contacts-api.ts b/apps/web/src/lib/contacts-api.ts
+index e6812df..3630ba0 100644
+--- a/apps/web/src/lib/contacts-api.ts
++++ b/apps/web/src/lib/contacts-api.ts
+@@ -1,16 +1,23 @@
+ import type { Clearable } from './clearable';
+ import { api } from './api';
+ 
++export interface ContactRole {
++  id: string;
++  name: string;
++}
++
++export interface ContactRoleWithCount extends ContactRole {
++  _count: { contacts: number };
++}
++
+ export interface Contact {
+   id: string;
+   name: string;
+   company: string | null;
+-  role: string | null;
++  roles: ContactRole[];
+   phone: string | null;
+   altPhone: string | null;
+   notes: string | null;
+-  tags: string[];
+-  followUpAt: string | null;
+   active: boolean;
+   createdAt: string;
+ }
+@@ -18,12 +25,10 @@ export interface Contact {
+ export interface ContactInput {
+   name: string;
+   company?: string;
+-  role?: string;
++  roleIds?: string[];
+   phone?: string;
+   altPhone?: string;
+   notes?: string;
+-  tags?: string[];
+-  followUpAt?: string;
+ }
+ 
+ function query(params: Record<string, string | undefined>) {
+@@ -36,10 +41,9 @@ function query(params: Record<string, string | undefined>) {
+ }
+ 
+ export const contactsApi = {
+-  list: (search?: string, status?: 'active' | 'archived' | 'all', page?: { offset: number; limit: number }) =>
+-    api.get<Contact[]>(`/contacts${query({ search, status, limit: page ? String(page.limit) : undefined, offset: page?.offset ? String(page.offset) : undefined })}`),
+-  listPage: (search: string | undefined, page: { offset: number; limit: number }, sort?: string) =>
+-    api.getPage<Contact>(`/contacts${query({ search, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
++  list: (search?: string, roleId?: string) => api.get<Contact[]>(`/contacts${query({ search, roleId })}`),
++  listPage: (search: string | undefined, roleId: string | undefined, page: { offset: number; limit: number }, sort?: string) =>
++    api.getPage<Contact>(`/contacts${query({ search, roleId, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
+   get: (id: string) => api.get<Contact>(`/contacts/${id}`),
+   create: (data: ContactInput) => api.post<Contact>('/contacts', data),
+   update: (id: string, data: Clearable<ContactInput>) => api.patch<Contact>(`/contacts/${id}`, data),
+@@ -47,4 +51,10 @@ export const contactsApi = {
+   restore: (id: string) => api.post<Contact>(`/contacts/${id}/restore`),
+   // Only succeeds on an already-archived contact — the backend enforces this; this just surfaces the result.
+   hardDelete: (id: string) => api.delete<{ deleted: true }>(`/contacts/${id}/permanent`),
++
++  // The editable list of roles.
++  roles: () => api.get<ContactRoleWithCount[]>('/contacts/roles'),
++  createRole: (name: string) => api.post<ContactRole>('/contacts/roles', { name }),
++  renameRole: (id: string, name: string) => api.patch<ContactRole>(`/contacts/roles/${id}`, { name }),
++  deleteRole: (id: string) => api.delete<{ deleted: true }>(`/contacts/roles/${id}`),
+ };

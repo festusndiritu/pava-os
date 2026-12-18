@@ -450,21 +450,26 @@ model Lead {
 
 // Operational phone book: suppliers, drivers, technicians (brief §32)
 model Contact {
-  id          String    @id @default(cuid())
+  id          String        @id @default(cuid())
   name        String
   company     String?
-  role        String?
   phone       String?
   altPhone    String?
   notes       String?
-  tags        String[]  @default([])
-  followUpAt  DateTime?
-  active      Boolean   @default(true)
+  roles       ContactRole[]
+  active      Boolean       @default(true)
   createdById String
-  createdBy   User      @relation("ContactCreatedBy", fields: [createdById], references: [id])
-  createdAt   DateTime  @default(now())
+  createdBy   User          @relation("ContactCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now())
 
   @@index([active])
+}
+
+// The editable list of roles a contact can have (Supplier, Driver, ...). A contact can hold several.
+model ContactRole {
+  id       String    @id @default(cuid())
+  name     String    @unique
+  contacts Contact[]
 }
 
 // Quote -> Invoice -> Receipt is ONE record; status tracks its lifecycle.

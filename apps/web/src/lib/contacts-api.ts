@@ -1,16 +1,23 @@
 import type { Clearable } from './clearable';
 import { api } from './api';
 
+export interface ContactRole {
+  id: string;
+  name: string;
+}
+
+export interface ContactRoleWithCount extends ContactRole {
+  _count: { contacts: number };
+}
+
 export interface Contact {
   id: string;
   name: string;
   company: string | null;
-  role: string | null;
+  roles: ContactRole[];
   phone: string | null;
   altPhone: string | null;
   notes: string | null;
-  tags: string[];
-  followUpAt: string | null;
   active: boolean;
   createdAt: string;
 }
@@ -18,12 +25,10 @@ export interface Contact {
 export interface ContactInput {
   name: string;
   company?: string;
-  role?: string;
+  roleIds?: string[];
   phone?: string;
   altPhone?: string;
   notes?: string;
-  tags?: string[];
-  followUpAt?: string;
 }
 
 function query(params: Record<string, string | undefined>) {
@@ -36,10 +41,9 @@ function query(params: Record<string, string | undefined>) {
 }
 
 export const contactsApi = {
-  list: (search?: string, status?: 'active' | 'archived' | 'all', page?: { offset: number; limit: number }) =>
-    api.get<Contact[]>(`/contacts${query({ search, status, limit: page ? String(page.limit) : undefined, offset: page?.offset ? String(page.offset) : undefined })}`),
-  listPage: (search: string | undefined, page: { offset: number; limit: number }, sort?: string) =>
-    api.getPage<Contact>(`/contacts${query({ search, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
+  list: (search?: string, roleId?: string) => api.get<Contact[]>(`/contacts${query({ search, roleId })}`),
+  listPage: (search: string | undefined, roleId: string | undefined, page: { offset: number; limit: number }, sort?: string) =>
+    api.getPage<Contact>(`/contacts${query({ search, roleId, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
   get: (id: string) => api.get<Contact>(`/contacts/${id}`),
   create: (data: ContactInput) => api.post<Contact>('/contacts', data),
   update: (id: string, data: Clearable<ContactInput>) => api.patch<Contact>(`/contacts/${id}`, data),
@@ -47,4 +51,10 @@ export const contactsApi = {
   restore: (id: string) => api.post<Contact>(`/contacts/${id}/restore`),
   // Only succeeds on an already-archived contact — the backend enforces this; this just surfaces the result.
   hardDelete: (id: string) => api.delete<{ deleted: true }>(`/contacts/${id}/permanent`),
+
+  // The editable list of roles.
+  roles: () => api.get<ContactRoleWithCount[]>('/contacts/roles'),
+  createRole: (name: string) => api.post<ContactRole>('/contacts/roles', { name }),
+  renameRole: (id: string, name: string) => api.patch<ContactRole>(`/contacts/roles/${id}`, { name }),
+  deleteRole: (id: string) => api.delete<{ deleted: true }>(`/contacts/roles/${id}`),
 };

@@ -6,7 +6,7 @@ import { Permissions } from '../auth/permissions.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { Module, Role } from '../../generated/prisma/client.js';
-import { CreateContactDto, UpdateContactDto } from './dto/contact.dto.js';
+import { CreateContactDto, RoleNameDto, UpdateContactDto } from './dto/contact.dto.js';
 import { parsePaging, sendTotal } from '../common/paging.js';
 
 @UseGuards(JwtAuthGuard)
@@ -22,13 +22,43 @@ export class ContactsController {
     @Res({ passthrough: true }) res: { setHeader(name: string, value: string | number): unknown },
     @Query('search') search?: string,
     @Query('status') status?: 'active' | 'archived' | 'all',
+    @Query('roleId') roleId?: string,
     @Query('sort') sort?: string,
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
-    const { rows, total } = await this.contacts.findPage(search, status, { sort, ...parsePaging(limit, offset) });
+    const { rows, total } = await this.contacts.findPage(search, status, { sort, roleId, ...parsePaging(limit, offset) });
     sendTotal(res, total);
     return rows;
+  }
+
+  // The editable list of roles. These sit before the ':id' routes so "roles" is never read as an id.
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.CONTACTS)
+  @Get('roles')
+  listRoles() {
+    return this.contacts.listRoles();
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.CONTACTS)
+  @Post('roles')
+  createRole(@Body() body: RoleNameDto) {
+    return this.contacts.createRole(body.name);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.CONTACTS)
+  @Patch('roles/:id')
+  renameRole(@Param('id') id: string, @Body() body: RoleNameDto) {
+    return this.contacts.renameRole(id, body.name);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.CONTACTS)
+  @Delete('roles/:id')
+  deleteRole(@Param('id') id: string) {
+    return this.contacts.deleteRole(id);
   }
 
   @UseGuards(PermissionsGuard)
