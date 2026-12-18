@@ -107,7 +107,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
         id: c.id,
         icon: Users,
         title: c.businessName || c.name,
-        subtitle: [c.phone, c.location].filter(Boolean).join(' · ') || 'No phone on file',
+        subtitle: [c.phone, c.kraPin].filter(Boolean).join(' · ') || 'No phone on file',
         href: `/customers?open=${c.id}`,
       })),
     },

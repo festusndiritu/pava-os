@@ -80,7 +80,7 @@ export class LeadsService {
     }
 
     const customer = await this.prisma.customer.create({
-      data: { name: lead.company || lead.name, businessName: lead.company ? lead.name : undefined, phone: lead.phone, location: lead.location },
+      data: { name: lead.company || lead.name, businessName: lead.company ? lead.name : undefined, phone: lead.phone, notes: lead.location ? `Location: ${lead.location}` : undefined },
     });
 
     const updated = await this.prisma.lead.update({

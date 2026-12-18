@@ -17,7 +17,7 @@ const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(-
 
 export function DeliveryNoteDialog({ doc, onClose }: { doc: SaleDocument; onClose: () => void }) {
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
-  const [location, setLocation] = useState(doc.customer?.address || doc.customer?.location || '');
+  const [location, setLocation] = useState(doc.deliveryLocation ?? '');
   const [phone, setPhone] = useState(doc.customer?.phone ?? '');
   const [sharing, setSharing] = useState(false);
   const mobile = useMediaQuery('(max-width: 767px)');

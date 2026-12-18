@@ -1,6 +1,17 @@
-import { IsBoolean, IsIn, IsOptional, IsString, Length, MaxLength, Min, MinLength } from 'class-validator';
+import { applyDecorators } from '@nestjs/common';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsString, Length, Matches, MaxLength, Min, MinLength } from 'class-validator';
 import { IsMoney } from '../../common/validation/money.validator.js';
 import { OptionalKenyanPhone } from '../../common/validation/phone.validator.js';
+
+// A KRA PIN is a letter, nine digits and a letter. Typed in any case, kept upper-case; empty means none.
+function OptionalKraPin() {
+  return applyDecorators(
+    IsOptional(),
+    Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s+/g, '').toUpperCase() || null : value)),
+    Matches(/^[A-Z]\d{9}[A-Z]$/, { message: 'A KRA PIN is a letter, nine digits and a letter, like A123456789B' }),
+  );
+}
 
 export class CreateCustomerDto {
   @IsString()
@@ -17,13 +28,8 @@ export class CreateCustomerDto {
   @OptionalKenyanPhone()
   altPhone?: string;
 
-  @IsOptional()
-  @IsString()
-  location?: string;
-
-  @IsOptional()
-  @IsString()
-  address?: string;
+  @OptionalKraPin()
+  kraPin?: string;
 
   @IsOptional()
   @IsString()
@@ -54,13 +60,8 @@ export class UpdateCustomerDto {
   @OptionalKenyanPhone()
   altPhone?: string;
 
-  @IsOptional()
-  @IsString()
-  location?: string;
-
-  @IsOptional()
-  @IsString()
-  address?: string;
+  @OptionalKraPin()
+  kraPin?: string;
 
   @IsOptional()
   @IsString()

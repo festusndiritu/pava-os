@@ -27,8 +27,7 @@ export function CustomerFormDrawer({
   const [businessName, setBusinessName] = useState('');
   const [phone, setPhone] = useState('');
   const [altPhone, setAltPhone] = useState('');
-  const [location, setLocation] = useState('');
-  const [address, setAddress] = useState('');
+  const [kraPin, setKraPin] = useState('');
   const [notes, setNotes] = useState('');
   const [isCredit, setIsCredit] = useState(false);
   const [creditLimit, setCreditLimit] = useState('');
@@ -40,8 +39,7 @@ export function CustomerFormDrawer({
     setBusinessName(customer?.businessName ?? '');
     setPhone(customer?.phone ?? '');
     setAltPhone(customer?.altPhone ?? '');
-    setLocation(customer?.location ?? '');
-    setAddress(customer?.address ?? '');
+    setKraPin(customer?.kraPin ?? '');
     setNotes(customer?.notes ?? '');
     setIsCredit(customer?.isCredit ?? false);
     setCreditLimit(customer?.creditLimit != null ? String(customer.creditLimit) : '');
@@ -56,13 +54,12 @@ export function CustomerFormDrawer({
         businessName: businessName || undefined,
         phone: phone || undefined,
         altPhone: altPhone || undefined,
-        location: location || undefined,
-        address: address || undefined,
+        kraPin: kraPin.trim() || undefined,
         notes: notes || undefined,
         isCredit,
         creditLimit: toNumber(creditLimit) ?? undefined,
       };
-      if (isEdit && customer) await customersApi.update(customer.id, { ...payload, businessName: businessName || null, phone: phone || null, altPhone: altPhone || null, location: location || null, address: address || null, notes: notes || null, creditLimit: toNumber(creditLimit) ?? null });
+      if (isEdit && customer) await customersApi.update(customer.id, { ...payload, businessName: businessName || null, phone: phone || null, altPhone: altPhone || null, kraPin: kraPin.trim() || null, notes: notes || null, creditLimit: toNumber(creditLimit) ?? null });
       else await customersApi.create(payload);
       toast.success('Customer saved');
       onSaved();
@@ -101,6 +98,12 @@ export function CustomerFormDrawer({
           </label>
           <input id="customerformdrawer-business-name" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
         </div>
+        <div>
+          <label htmlFor="customerformdrawer-kra-pin" className={labelClass} style={labelStyle}>
+            KRA PIN
+          </label>
+          <input id="customerformdrawer-kra-pin" value={kraPin} onChange={(e) => setKraPin(e.target.value.toUpperCase())} maxLength={11} placeholder="A123456789B" autoCapitalize="characters" spellCheck={false} className="w-full rounded-md border px-3 py-2 text-sm uppercase outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="customerformdrawer-phone" className={labelClass} style={labelStyle}>
@@ -114,18 +117,6 @@ export function CustomerFormDrawer({
             </label>
             <PhoneInput id="customerformdrawer-alternate-phone" value={altPhone} onChange={setAltPhone} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
           </div>
-        </div>
-        <div>
-          <label htmlFor="customerformdrawer-location" className={labelClass} style={labelStyle}>
-            Location
-          </label>
-          <input id="customerformdrawer-location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Ruiru" className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-        </div>
-        <div>
-          <label htmlFor="customerformdrawer-address" className={labelClass} style={labelStyle}>
-            Address
-          </label>
-          <input id="customerformdrawer-address" value={address} onChange={(e) => setAddress(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
         </div>
         <div>
           <label htmlFor="customerformdrawer-notes" className={labelClass} style={labelStyle}>

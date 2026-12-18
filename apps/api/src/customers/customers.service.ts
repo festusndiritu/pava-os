@@ -10,8 +10,7 @@ interface CustomerInput {
   businessName?: string;
   phone?: string;
   altPhone?: string;
-  location?: string;
-  address?: string;
+  kraPin?: string;
   notes?: string;
   isCredit?: boolean;
   creditLimit?: number;
@@ -51,6 +50,7 @@ export class CustomersService {
             OR: [
               { name: { contains: search, mode: 'insensitive' as const } },
               { businessName: { contains: search, mode: 'insensitive' as const } },
+              { kraPin: { contains: search, mode: 'insensitive' as const } },
               { phone: { contains: normalizePhoneSearch(search) } },
             ],
           }

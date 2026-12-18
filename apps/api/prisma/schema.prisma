@@ -386,8 +386,8 @@ model Customer {
   businessName  String?
   phone         String?
   altPhone      String?
-  location      String?
-  address       String?
+  // Printed on ETR receipts. A letter, nine digits and a letter (A123456789B).
+  kraPin        String?
   notes         String?
   isCredit      Boolean  @default(false)
   creditLimit   Int?

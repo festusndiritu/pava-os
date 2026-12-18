@@ -200,12 +200,9 @@ function resolveSourceReference(doc: SaleDocument): string | null {
 export function buildDocumentViewModel(doc: SaleDocument, settings: BusinessSettings | null): DocumentViewModel {
   const isDeliveryNote = doc.type === 'DELIVERY_NOTE';
   const customerName = doc.customer?.businessName || doc.customer?.name || doc.customerName || 'Walk-in customer';
-  // A delivery note prefers the location/phone captured at creation time — the dispatch site and
-  // its contact aren't always the customer's own billing address and number (a site foreman, a gate
-  // guard) — falling back to the customer's stored details only when none was given.
-  const customerAddress = isDeliveryNote
-    ? doc.deliveryLocation || doc.customer?.address || doc.customer?.location || null
-    : doc.customer?.address || doc.customer?.location || null;
+  // Only a delivery note carries an address: the dispatch site captured when it was made. Its phone
+  // falls back to the customer's own number when none was given.
+  const customerAddress = isDeliveryNote ? doc.deliveryLocation || null : null;
   const customerPhone = isDeliveryNote ? doc.deliveryPhone || doc.customer?.phone || null : (doc.customer?.phone ?? null);
 
   return buildFromSource(

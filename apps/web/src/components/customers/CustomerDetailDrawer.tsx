@@ -209,8 +209,7 @@ export function CustomerDetailDrawer({
             <div className="flex flex-col gap-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
               {customer.phone && <p>Phone: {customer.phone}</p>}
               {customer.altPhone && <p>Alternate: {customer.altPhone}</p>}
-              {customer.location && <p>Location: {customer.location}</p>}
-              {customer.address && <p>Address: {customer.address}</p>}
+              {customer.kraPin && <p>KRA PIN: {customer.kraPin}</p>}
               {customer.notes && <p>Notes: {customer.notes}</p>}
             </div>
 

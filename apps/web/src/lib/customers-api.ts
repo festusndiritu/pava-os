@@ -6,8 +6,7 @@ export interface Customer {
   businessName: string | null;
   phone: string | null;
   altPhone: string | null;
-  location: string | null;
-  address: string | null;
+  kraPin: string | null;
   notes: string | null;
   isCredit: boolean;
   creditLimit: number | null;
