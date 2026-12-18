@@ -5,6 +5,14 @@ import { Delete } from 'lucide-react';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
+// The pad fills the width it is given (the login column is max-w-sm) instead of sitting in the middle as
+// a small cluster, so keys are big enough to hit with a thumb. The cap keeps it tidy on desktop, and the
+// short-screen rule shrinks it on small or landscape phones so the whole pad still fits without scrolling.
+const GRID =
+  'mx-auto grid w-full max-w-[19rem] grid-cols-3 gap-4 [@media(max-height:720px)]:max-w-[14rem] [@media(max-height:720px)]:gap-3';
+const KEY =
+  'aspect-square w-full rounded-full border text-2xl font-medium transition-all active:scale-95 disabled:opacity-50 [@media(max-height:720px)]:text-xl';
+
 export function PinPad({
   onComplete,
   error,
@@ -103,12 +111,12 @@ export function PinPad({
   };
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className={`flex gap-3 ${shake ? 'animate-shake' : ''}`}>
+    <div className="flex w-full flex-col items-center gap-6">
+      <div className={`flex gap-4 ${shake ? 'animate-shake' : ''}`}>
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
-            className="h-3 w-3 rounded-full border transition-colors"
+            className="h-3.5 w-3.5 rounded-full border transition-colors"
             style={{
               borderColor: error
                 ? 'var(--color-status-bad)'
@@ -135,27 +143,27 @@ export function PinPad({
         Enter your 4-digit PIN
       </p>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className={GRID}>
         {KEYS.map((digit) => (
           <button
             key={digit}
             type="button"
             disabled={disabled}
             onClick={() => append(digit)}
-            className="h-14 w-14 rounded-full border text-base font-medium transition-all active:scale-95 disabled:opacity-50"
+            className={KEY}
             style={keyStyle}
           >
             {digit}
           </button>
         ))}
 
-        <span aria-hidden className="h-14 w-14" />
+        <span aria-hidden />
 
         <button
           type="button"
           disabled={disabled}
           onClick={() => append('0')}
-          className="h-14 w-14 rounded-full border text-base font-medium transition-all active:scale-95 disabled:opacity-50"
+          className={KEY}
           style={keyStyle}
         >
           0
@@ -166,13 +174,13 @@ export function PinPad({
           disabled={disabled}
           onClick={backspace}
           aria-label="Backspace"
-          className="flex h-14 w-14 items-center justify-center rounded-full border transition-all active:scale-95 disabled:opacity-50"
+          className={`${KEY} flex items-center justify-center`}
           style={{
             ...keyStyle,
             color: 'var(--color-ink-600)',
           }}
         >
-          <Delete size={18} strokeWidth={2} />
+          <Delete size={24} strokeWidth={2} />
         </button>
       </div>
     </div>

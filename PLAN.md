@@ -1,0 +1,174 @@
+# Pava OS: work plan
+
+The open work, one item per patch. Each item lands on its own, is tested on its
+own, and is ticked off here in the same commit. Do not bundle them.
+
+Rules for every patch:
+
+- One item at a time, delivered as a single `git apply`-able patch.
+- Migrations are additive only (see README, *Domain rules*).
+- Do not skip the audit calls on money, stock, permission and deletion paths.
+- When a patch lands, update its row in the table below and anything in the
+  README it makes stale.
+
+## Order and status
+
+| # | Item | Needs a migration | Status |
+| --- | --- | --- | --- |
+| 1 | [Login PIN pad](#1-login-pin-pad) | no | patch ready |
+| 2 | [Mobile back navigation](#2-mobile-back-navigation) | no | planned |
+| 3 | [New-version refresh prompt](#3-new-version-refresh-prompt) | no | planned |
+| 4 | [Deletions](#4-deletions) | no | planned |
+| 5 | [Leads activity log](#5-leads-activity-log) | yes | planned |
+| 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | planned |
+
+Small and self-contained items go first so each can be checked on a phone
+quickly. Invoices go last because they change money rules and the schema; they
+get the most care, not the least priority.
+
+## 1. Login PIN pad
+
+**Problem.** On a phone the keys are 56 px and the pad sits in the middle of the
+screen as a small cluster, with dead space on either side and below. Hard to hit
+with a thumb.
+
+**Change.**
+
+- `components/login/PinPad.tsx`: the pad fills the login column (up to 19 rem)
+  with square keys of about 90 px, larger digits and a larger backspace icon,
+  larger PIN dots.
+- A short-screen rule (height 720 px or less) shrinks the pad so it still fits
+  without scrolling on small and landscape phones.
+- `app/login/page.tsx`: bigger avatar, and a proper tap target on *Not you?*.
+
+**Done when.** The pad is easy to use one-handed on a 360 px wide phone, and
+still looks right on the desktop layout beside the brand panel.
+
+## 2. Mobile back navigation
+
+**Problem.** Sheets and drawers behave like pages on a phone, but nothing writes
+a history entry when they open (the only `history` call in the web app is a
+`replaceState` on the products page). Pressing the system back button therefore
+leaves the page, or closes the installed app.
+
+**Change.**
+
+- One shared hook (for example `lib/use-overlay-history.ts`) used by `Drawer`,
+  `Modal` and `NavSheet` through `useOverlay`: opening an overlay pushes a
+  history entry, back (a `popstate`) closes the top overlay, closing in code
+  pops the entry it pushed. Stacked overlays close one at a time, top first.
+- The unsaved-changes guard on form drawers must still run on back: back on a
+  dirty form asks first, and cancelling the prompt stays on the form.
+- Keep it working with the new bottom-nav and sheet navigation being tested.
+  Adjust the hook to whatever shape that settles into rather than adding a
+  second mechanism.
+- The POS cart sheet gets the same treatment.
+
+**Done when.** From any open sheet, drawer or dialog, back closes it and stays
+on the page; back with nothing open behaves as normal. Reload with an overlay
+open does not trap the user.
+
+## 3. New-version refresh prompt
+
+**Problem.** After a deploy, open tabs and the installed app keep running the
+old build until someone reloads.
+
+**Change.**
+
+- Each build carries an id: the GitHub Actions workflow already tags the image
+  with `github.sha`; pass it as a build argument (`NEXT_PUBLIC_BUILD_ID`) in
+  `web-image.yml` and the Dockerfile, and have the web image serve it from
+  `/version.json` (never cached, like `sw.js`).
+- The app compares the id it was built with to `/version.json` on tab focus and
+  on a slow timer, paused while hidden and while offline.
+- On a mismatch, show a non-blocking "New version available. Refresh" prompt.
+  It never reloads on its own, and never while a sale is being rung up or the
+  sale outbox is sending (the cart is persisted, but the person should choose
+  the moment).
+- Local dev builds use `dev` and never prompt.
+
+**Done when.** Deploying a new image makes an already-open tab offer a refresh
+within a minute of regaining focus, and refreshing loads the new build.
+
+## 4. Deletions
+
+**Problem.** The API supports archive, restore and permanent delete for
+products, customers, leads, contacts and employees, but the screens do not
+expose all of it. Confirmed so far: customer permanent delete is wired in
+`CustomerDetailDrawer`; leads have an Archived tab with restore but no permanent
+delete; contacts have no archived view, no restore and no permanent delete
+(`contactsApi.archive`, `restore` and `hardDelete` exist but nothing calls
+them). Products and employees get checked in this patch.
+
+**Change.**
+
+- Contacts: an Active/Archived switch, *Archive*, *Restore*, and admin-only
+  *Delete permanently* on archived rows, plus bulk archive and restore matching
+  Leads.
+- Leads: admin-only *Delete permanently* on the Archived tab, with the API's
+  refusal for converted leads surfaced clearly.
+- Products and employees: bring to the same pattern if missing.
+- One shared confirm for permanent delete that says what will be lost and
+  shows the API's refusal reason (history exists) instead of a generic error.
+
+**Done when.** Every record type with an API delete has the same three steps on
+screen: archive, restore, delete permanently (admin, archived only).
+
+## 5. Leads activity log
+
+**Problem.** A lead has one `notes` string and every edit overwrites it, so the
+last conversation is lost. `followUpAt` is the only scheduling field, so dates
+get forced just to keep a lead on the list.
+
+**Change.**
+
+- New `LeadActivity` model: lead, date, type (`CALL`, `VISIT`, `WHATSAPP`,
+  `NOTE`), summary, optional next-step date, author. Additive migration; the
+  existing `notes` text is copied in as the first activity per lead, then
+  `notes` is left in place (no destructive change).
+- Endpoints to add and list activities on a lead. Adding one with a next-step
+  date updates `followUpAt`. Adding one without a date leaves it alone.
+- `followUpAt` becomes genuinely optional in the form and the API.
+- The leads table shows the latest activity (type, date, one line). The lead
+  drawer shows the full history, newest first.
+- `notifications/follow-up-reminder.service.ts` keeps reading `followUpAt`, so
+  reminders keep working; check that leads with no date are simply skipped.
+
+**Done when.** Logging a call never erases the previous one, a lead can exist
+with no follow-up date, and reminders still fire for dated leads.
+
+## 6. Partial and merged invoices
+
+**Problem.** An invoice is either unpaid or paid; there is no way to take part
+payment, and several invoices for one customer cannot be settled together.
+Making another invoice can also affect an existing one.
+
+**Shape.**
+
+- Payments are the source of truth: `paid = sum(DocumentPayment)`. Add a
+  `PARTIAL` status and a record-payment action that can be called repeatedly.
+  Balance is `total - paid`; status is derived from it, never set by hand.
+- A merged invoice is a new `MERGED` document type (or a flag) with `parentId`
+  links: it references its child invoices and holds no line items of its own
+  beyond a snapshot for printing.
+- Paying the merged invoice allocates the money oldest-first across the
+  children, as ordinary `DocumentPayment` rows on them. Paying a child directly
+  reduces the merged balance. The merged invoice's status is derived from its
+  children, so it cannot drift.
+- Children are locked from edits while merged. An *Unmerge* action releases
+  them and keeps the payment history. This is what stops one invoice
+  affecting another.
+- Customer ledger, receipts, the dashboard and eTIMS references must read paid
+  amounts from `DocumentPayment`, so check each place that reads `paidAt`,
+  `balanceLeft` or `balanceCollected` today.
+- Audit every payment, merge and unmerge.
+
+**Open questions to settle before coding.**
+
+- Does a partial payment issue a receipt each time, or one on completion?
+- Can an invoice that already took stock be merged, or only unpaid ones?
+- Merging across different customers: not allowed (proposed).
+
+**Done when.** Part payments can be recorded repeatedly with the status
+following, a merged invoice can be paid once and the children show the right
+balances, and unmerging restores them with history intact.

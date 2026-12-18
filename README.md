@@ -18,11 +18,13 @@ deployed.
 - [Architecture](#architecture)
 - [Domain rules](#domain-rules)
 - [Product behaviour worth knowing](#product-behaviour-worth-knowing)
-- [Deployment and database cost](#deployment-and-database-cost)
+- [Deployment](#deployment)
 - [Offline use](#offline-use)
 - [Receipt printing](#receipt-printing)
+- [Sharing, privacy and eTIMS](#sharing-privacy-and-etims)
 - [Performance notes](#performance-notes)
 - [Known gaps](#known-gaps)
+- [Roadmap](#roadmap)
 
 ## Tech stack
 
@@ -183,7 +185,7 @@ Swagger UI at `/docs`.
 
 There is no job queue. The API runs a few in-process timers, so they only run
 while the process is up. They are written so that an idle shop causes **no**
-database traffic (see [Deployment and database cost](#deployment-and-database-cost)).
+database traffic (see [Deployment](#deployment)).
 
 | Job | Where | When it runs |
 | --- | --- | --- |
@@ -416,3 +418,19 @@ side is in `apps/web/src/lib/escpos*.ts` and `print-thermal.ts`.
 - API hardening (rate limiting, `helmet`) hasn't been done.
 - Audit writes are awaited inside requests (one extra round trip each). They
   are deliberately not deferred, so no entry can be lost.
+- Invoices are paid in full or not at all, and separate invoices cannot be
+  settled together. Planned as item 6.
+- Leads keep one `notes` string that each edit overwrites. Planned as item 5.
+- Contacts have no archived view, restore or permanent delete on screen (the API
+  has them), and leads have no permanent delete. Planned as item 4.
+- Back on a phone closes sheets and drawers badly (it leaves the page or the
+  installed app). Planned as item 2.
+- Open tabs keep running the old build after a deploy. Planned as item 3.
+
+## Roadmap
+
+Open work is tracked in [`PLAN.md`](PLAN.md): six items, each delivered as its
+own patch (login PIN pad, mobile back navigation, new-version refresh prompt,
+deletions, leads activity log, partial and merged invoices). Keep the status
+table there current, and update this README in the same change when a patch
+alters behaviour described above.

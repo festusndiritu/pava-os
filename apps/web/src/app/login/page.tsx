@@ -104,11 +104,11 @@ export default function LoginPage() {
           )}
 
           {mode === 'staff-pin' && selectedStaff && (
-            <div className="flex flex-col items-center gap-4">
+            <div className="flex w-full flex-col items-center gap-4">
               <Avatar
                 name={selectedStaff.name}
                 avatar={selectedStaff.avatar}
-                size={56}
+                size={64}
               />
 
               <p
@@ -132,7 +132,7 @@ export default function LoginPage() {
                   setSelectedStaff(null);
                   setPinError(false);
                 }}
-                className="flex items-center gap-1.5 text-sm font-medium"
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium"
                 style={{ color: 'var(--color-accent)' }}
               >
                 <ChevronLeft size={15} strokeWidth={2} />
