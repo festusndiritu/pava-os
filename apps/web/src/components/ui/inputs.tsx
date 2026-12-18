@@ -14,6 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { useMediaQuery } from '../../lib/use-media-query';
+import { useOverlayHistory } from '../../lib/use-overlay-history';
 
 type NativeProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -332,6 +333,8 @@ export function Select({
       triggerRef.current?.focus();
     }
   }, []);
+  // On a phone the list is a bottom sheet: Back closes it rather than leaving the page.
+  useOverlayHistory(() => close(false), open && sheet);
 
   const optionEls = () =>
     Array.from(

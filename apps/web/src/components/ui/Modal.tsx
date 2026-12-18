@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useOverlayHistory } from '../../lib/use-overlay-history';
 
 /** The one overlay primitive behind every dialog, sheet and drawer in the app. */
 
@@ -22,6 +23,8 @@ export function useOverlay(panelRef: RefObject<HTMLElement | null>, onEscape: ()
   useEffect(() => {
     escapeRef.current = onEscape;
   });
+  // Back closes the top overlay, through the same path as Escape (so a form's unsaved-changes prompt still runs).
+  useOverlayHistory(() => escapeRef.current());
 
   useEffect(() => {
     const panel = panelRef.current;

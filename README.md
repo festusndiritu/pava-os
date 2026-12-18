@@ -392,6 +392,17 @@ side is in `apps/web/src/lib/escpos*.ts` and `print-thermal.ts`.
   prints as `eTIMS Inv: …`. Pava does not talk to KRA, and the eTIMS receipt
   remains the tax document.
 
+## Overlays and the Back button
+
+Every dialog, sheet and drawer goes through `useOverlay` (`components/ui/Modal.tsx`),
+which uses `lib/use-overlay-history.ts`: an open overlay owns one history entry,
+Back closes the top overlay (through the same path as Escape, so a dirty form
+still asks first), and closing any other way removes the entry. The phone
+action-menu and select sheets and the POS cart sheet use `useOverlayHistory`
+directly. A new full-screen sheet that is not built on `Modal` or `Drawer` must
+call it too, or Back will leave the page. A reload with a sheet open leaves one
+stale entry, which is cleared when the app starts.
+
 ## Performance notes
 
 - POS product browsing, search and categories use TanStack Query. Anything that
@@ -423,8 +434,6 @@ side is in `apps/web/src/lib/escpos*.ts` and `print-thermal.ts`.
 - Leads keep one `notes` string that each edit overwrites. Planned as item 5.
 - Contacts have no archived view, restore or permanent delete on screen (the API
   has them), and leads have no permanent delete. Planned as item 4.
-- Back on a phone closes sheets and drawers badly (it leaves the page or the
-  installed app). Planned as item 2.
 - Open tabs keep running the old build after a deploy. Planned as item 3.
 
 ## Roadmap

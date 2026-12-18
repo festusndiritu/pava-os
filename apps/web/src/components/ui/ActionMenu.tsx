@@ -6,6 +6,7 @@ import { MoreVertical } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { isWhatsAppLink, onWhatsAppLinkClick } from '../../lib/whatsapp';
+import { useOverlayHistory } from '../../lib/use-overlay-history';
 
 export interface RowAction {
   label: string;
@@ -42,6 +43,8 @@ export function ActionMenu({ actions, label, heading }: { actions: RowAction[]; 
     setPos(null);
     if (returnFocus) triggerRef.current?.focus();
   }, []);
+  // On a phone the menu is a bottom sheet: Back closes it rather than leaving the page.
+  useOverlayHistory(() => close(false), open && sheet);
 
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? []);
 

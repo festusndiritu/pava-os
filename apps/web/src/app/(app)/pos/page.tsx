@@ -50,6 +50,7 @@ import { usePersistedState } from '../../../lib/use-persisted-state';
 import { CommittedNumberInput } from '../../../components/ui/inputs';
 import { removeWithUndo, toast } from '../../../components/ui/Toast';
 import { money } from '../../../lib/format';
+import { useOverlayHistory } from '../../../lib/use-overlay-history';
 
 interface CartLine {
   product: Product;
@@ -102,6 +103,8 @@ export default function PosPage() {
   const [deliveryNoteBusy, setDeliveryNoteBusy] = useState(false);
   const [deliveryNoteDoc, setDeliveryNoteDoc] = useState<SaleDocument | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  // The cart sheet is full screen on a phone and works like a page, so Back closes it.
+  useOverlayHistory(() => setMobileCartOpen(false), mobileCartOpen);
 
   const [focusMode, setFocusMode] = useState(false);
   const [suspendOpen, setSuspendOpen] = useState(false);
