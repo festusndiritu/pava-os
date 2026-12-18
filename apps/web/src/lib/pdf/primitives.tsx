@@ -116,7 +116,8 @@ export function PartiesRow({ vm }: { vm: DocumentViewModel }) {
         <Field label={vm.isDeliveryNote ? 'Deliver to' : 'Billed to'}>
           <Text style={styles.fieldValueStrong}>{vm.customerName}</Text>
           {vm.customerAddress && <Text style={styles.muted}>{vm.customerAddress}</Text>}
-          {vm.customerPhone && <Text style={styles.muted}>{vm.customerPhone}</Text>}
+          {vm.customerPhoneShown && <Text style={styles.muted}>{vm.customerPhoneShown}</Text>}
+          {vm.customerKraPinShown && <Text style={styles.muted}>KRA PIN: {vm.customerKraPinShown}</Text>}
         </Field>
       </View>
       <View style={{ flex: 1 }}>

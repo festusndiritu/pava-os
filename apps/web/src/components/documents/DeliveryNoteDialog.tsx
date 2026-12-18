@@ -33,7 +33,7 @@ export function DeliveryNoteDialog({ doc, onClose }: { doc: SaleDocument; onClos
     try {
       const { shareViewModelAsPdf } = await import('../../lib/pdf/document-pdf');
       const result = await shareViewModelAsPdf(vm);
-      toast.success(shareNotice(result, 'delivery note'));
+      if (result !== 'cancelled') toast.success(shareNotice(result, 'delivery note'));
     } catch {
       toast.error("Couldn't share");
     } finally {

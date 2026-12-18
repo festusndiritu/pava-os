@@ -141,7 +141,7 @@ export default function MarketingPage() {
       if (!blob) throw new Error('canvas produced no blob');
       const filename = `${(headline || 'poster').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'poster'}.png`;
       const result = await shareImageBlob(blob, filename, headline || 'Price poster');
-      toast.success(shareNotice(result, 'poster'));
+      if (result !== 'cancelled') toast.success(shareNotice(result, 'poster'));
     } catch {
       toast.error("Couldn't generate poster");
     } finally {
@@ -161,7 +161,7 @@ export default function MarketingPage() {
         email: settings?.email ?? null,
         categories: posterCategoriesFromProducts(groupedSelected, priceOf),
       });
-      toast.success(shareNotice(result, headline.trim() || 'pricelist'));
+      if (result !== 'cancelled') toast.success(shareNotice(result, headline.trim() || 'pricelist'));
     } catch {
       toast.error("Couldn't generate PDF");
     } finally {

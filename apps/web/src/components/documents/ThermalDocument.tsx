@@ -71,6 +71,7 @@ export function ThermalDocument({
         <p style={{ color: MUTED }}>{fmtDateTime(vm.createdAt)}</p>
         {vm.validUntil && <p style={{ color: MUTED }}>Valid until {fmtDate(vm.validUntil)}</p>}
         <p style={{ color: MUTED }}>{vm.isDeliveryNote ? `Deliver to: ${vm.customerName}` : vm.customerName}</p>
+        {vm.customerKraPinShown && <p style={{ color: MUTED }}>KRA PIN: {vm.customerKraPinShown}</p>}
       </div>
 
       <div style={{ borderTop: RULE, margin: '10px 0' }} />

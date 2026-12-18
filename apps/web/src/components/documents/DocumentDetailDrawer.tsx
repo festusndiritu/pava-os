@@ -171,7 +171,7 @@ export function DocumentDetailDrawer({
     try {
       const { shareDocumentAsPdf } = await import('../../lib/pdf/document-pdf');
       const result = await shareDocumentAsPdf(doc, settings);
-      toast.success(shareNotice(result, docNumber ?? docTypeLabel(doc.type)));
+      if (result !== 'cancelled') toast.success(shareNotice(result, docNumber ?? docTypeLabel(doc.type)));
     } catch {
       toast.error("Couldn't share");
     } finally {

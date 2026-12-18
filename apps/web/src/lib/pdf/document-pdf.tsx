@@ -28,10 +28,7 @@ export async function viewModelToPdfBlob(vm: DocumentViewModel): Promise<Blob> {
 
 export async function shareViewModelAsPdf(vm: DocumentViewModel): Promise<ShareResult> {
   const blob = await viewModelToPdfBlob(vm);
-  return sharePdfBlob(blob, `${vm.number}.pdf`, `${vm.title} ${vm.number}`, {
-    phone: vm.customerPhone,
-    message: `${vm.title} ${vm.number} from ${vm.letterhead.businessName}`,
-  });
+  return sharePdfBlob(blob, `${vm.number}.pdf`, `${vm.title} ${vm.number}`);
 }
 
 export async function sharePricelistAsPdf(vm: PricelistViewModel): Promise<ShareResult> {

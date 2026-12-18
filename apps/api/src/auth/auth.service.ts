@@ -123,7 +123,6 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    await this.audit.log({ actorId: user.id, action: 'auth.login', metadata: { method: 'password' } });
     return this.issuePair(this.toAuthedUser(user), meta);
   }
 
@@ -142,7 +141,6 @@ export class AuthService {
       throw new UnauthorizedException('Incorrect PIN');
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-    await this.audit.log({ actorId: user.id, action: 'auth.login', metadata: { method: 'pin' } });
     return this.issuePair(this.toAuthedUser(user), meta);
   }
 
@@ -194,7 +192,6 @@ export class AuthService {
     await this.prisma.session
       .updateMany({ where: { id: sessionId, userId: actorId }, data: { revokedAt: new Date() } })
       .catch(() => undefined);
-    await this.audit.log({ actorId, action: 'auth.logout' });
     return { ok: true };
   }
 

@@ -1,6 +1,7 @@
 import type { BusinessSettings } from './settings-api';
 import type { DocumentType, SaleDocument } from './documents-api';
 import { money } from './format';
+import { maskKraPin, maskPhone } from './mask';
 
 /** The single function every document template — PDF or thermal, any of the four types — consumes. */
 
@@ -55,7 +56,12 @@ export interface DocumentViewModel {
 
   customerName: string;
   customerAddress: string | null;
+  /** The real number. Used to address the WhatsApp share and on a delivery note; never print it on a priced document, use `customerPhoneShown`. */
   customerPhone: string | null;
+  /** What a printed or shared document shows: masked, except on a delivery note where the driver needs the real number. */
+  customerPhoneShown: string | null;
+  /** The customer's KRA PIN, masked, on priced documents only. Null when none is on file. */
+  customerKraPinShown: string | null;
 
   issuedByName: string | null;
   /** Delivery note only — the quote/invoice number it was generated from. */
@@ -93,6 +99,7 @@ export interface DocumentViewModelSource {
   customerName: string;
   customerAddress: string | null;
   customerPhone: string | null;
+  customerKraPin?: string | null;
   issuedByName: string | null;
   sourceReference: string | null;
   items: { id: string; description: string; qty: number; unitSymbol: string; unitPrice: number; lineTotal: number }[];
@@ -149,6 +156,8 @@ function buildFromSource(source: DocumentViewModelSource, settings: BusinessSett
     customerName: source.customerName,
     customerAddress: source.customerAddress,
     customerPhone: source.customerPhone,
+    customerPhoneShown: isDeliveryNote ? source.customerPhone : maskPhone(source.customerPhone),
+    customerKraPinShown: isDeliveryNote ? null : maskKraPin(source.customerKraPin),
 
     issuedByName: source.issuedByName,
     sourceReference: isDeliveryNote ? source.sourceReference : null,
@@ -214,6 +223,7 @@ export function buildDocumentViewModel(doc: SaleDocument, settings: BusinessSett
       customerName,
       customerAddress,
       customerPhone,
+      customerKraPin: doc.customer?.kraPin ?? null,
       issuedByName: doc.createdBy?.name ?? null,
       sourceReference: resolveSourceReference(doc),
       items: doc.items.map((item) => ({
@@ -294,7 +304,8 @@ export function buildPosReceiptViewModel(sale: PosSaleResultLike, settings: Busi
       customerName: sale.customer?.businessName || sale.customer?.name || sale.customerName || 'Walk-in customer',
       // A till sale has no address on hand at print time — only a name.
       customerAddress: null,
-      customerPhone: null,
+      customerPhone: sale.customer?.phone ?? null,
+      customerKraPin: sale.customer?.kraPin ?? null,
       issuedByName: null,
       sourceReference: null,
       items: sale.items.map((item) => ({
@@ -341,7 +352,7 @@ export interface PosSaleResultLike {
   balanceCollected?: number;
   balanceLeft?: number;
   customerName: string | null;
-  customer: { name: string; businessName: string | null } | null;
+  customer: { name: string; businessName: string | null; phone?: string | null; kraPin?: string | null } | null;
   items: { id: string; description: string; qty: number; unitPrice: number; lineTotal: number }[];
   createdAt: string;
 }

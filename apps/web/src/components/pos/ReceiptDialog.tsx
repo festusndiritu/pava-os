@@ -59,7 +59,7 @@ export function ReceiptDialog({
       // Loaded on demand — the PDF renderer is heavy and most receipts are never exported.
       const { shareViewModelAsPdf } = await import('../../lib/pdf/document-pdf');
       const result = await shareViewModelAsPdf(vm);
-      toast.success(shareNotice(result, vm.number));
+      if (result !== 'cancelled') toast.success(shareNotice(result, vm.number));
     } catch {
       toast.error("Couldn't share");
     } finally {

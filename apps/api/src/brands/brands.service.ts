@@ -1,6 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AuditService } from '../audit/audit.service.js';
 
 const WITH_USAGE = { _count: { select: { products: { where: { active: true } } } } } as const;
 
@@ -8,7 +7,6 @@ const WITH_USAGE = { _count: { select: { products: { where: { active: true } } }
 export class BrandsService {
   constructor(
     private prisma: PrismaService,
-    private audit: AuditService,
   ) {}
 
   findAll() {
@@ -32,7 +30,6 @@ export class BrandsService {
   async create(name: string, actorId: string) {
     await this.assertNameFree(name);
     const brand = await this.prisma.brand.create({ data: { name }, include: WITH_USAGE });
-    await this.audit.log({ actorId, action: 'brand.create', entityType: 'Brand', entityId: brand.id, metadata: { name } });
     return brand;
   }
 
@@ -41,7 +38,6 @@ export class BrandsService {
     if (existing.name === name) return existing;
     await this.assertNameFree(name, id);
     const brand = await this.prisma.brand.update({ where: { id }, data: { name }, include: WITH_USAGE });
-    await this.audit.log({ actorId, action: 'brand.rename', entityType: 'Brand', entityId: id, metadata: { from: existing.name, to: name } });
     return brand;
   }
 
@@ -52,7 +48,6 @@ export class BrandsService {
       throw new ConflictException(`"${brand.name}" is used by ${used} product${used === 1 ? '' : 's'}. Move ${used === 1 ? 'it' : 'them'} to another brand first.`);
     }
     await this.prisma.brand.delete({ where: { id } });
-    await this.audit.log({ actorId, action: 'brand.delete', entityType: 'Brand', entityId: id, metadata: { name: brand.name } });
     return { deleted: true as const };
   }
 }

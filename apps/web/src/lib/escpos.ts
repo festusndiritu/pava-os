@@ -128,6 +128,7 @@ export function buildReceiptBytes(vm: DocumentViewModel, opts: EscPosOptions = {
   center(vm.number);
   center(fmtDateTime(vm.createdAt));
   center(vm.isDeliveryNote ? `Deliver to: ${vm.customerName}` : vm.customerName);
+  if (vm.customerKraPinShown) center(`KRA PIN: ${vm.customerKraPinShown}`);
   b.align('left').line(rule);
 
   if (vm.isDeliveryNote) {

@@ -1,6 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { AuditService } from '../audit/audit.service.js';
 
 const WITH_USAGE = { _count: { select: { products: { where: { active: true } } } } } as const;
 
@@ -8,7 +7,6 @@ const WITH_USAGE = { _count: { select: { products: { where: { active: true } } }
 export class CategoriesService {
   constructor(
     private prisma: PrismaService,
-    private audit: AuditService,
   ) {}
 
   findAll() {
@@ -32,7 +30,6 @@ export class CategoriesService {
   async create(name: string, actorId: string) {
     await this.assertNameFree(name);
     const category = await this.prisma.category.create({ data: { name }, include: WITH_USAGE });
-    await this.audit.log({ actorId, action: 'category.create', entityType: 'Category', entityId: category.id, metadata: { name } });
     return category;
   }
 
@@ -41,7 +38,6 @@ export class CategoriesService {
     if (existing.name === name) return existing;
     await this.assertNameFree(name, id);
     const category = await this.prisma.category.update({ where: { id }, data: { name }, include: WITH_USAGE });
-    await this.audit.log({ actorId, action: 'category.rename', entityType: 'Category', entityId: id, metadata: { from: existing.name, to: name } });
     return category;
   }
 
@@ -52,7 +48,6 @@ export class CategoriesService {
       throw new ConflictException(`"${category.name}" is used by ${used} product${used === 1 ? '' : 's'}. Move ${used === 1 ? 'it' : 'them'} to another category first.`);
     }
     await this.prisma.category.delete({ where: { id } });
-    await this.audit.log({ actorId, action: 'category.delete', entityType: 'Category', entityId: id, metadata: { name: category.name } });
     return { deleted: true as const };
   }
 }

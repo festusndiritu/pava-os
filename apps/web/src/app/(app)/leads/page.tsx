@@ -12,6 +12,7 @@ import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
+import { onWhatsAppLinkClick } from '../../../lib/whatsapp';
 import { toast } from '../../../components/ui/Toast';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 
@@ -183,7 +184,7 @@ export default function LeadsPage() {
           {lead.phone ? (
             <div className="flex items-center gap-2">
               <a href={`tel:${lead.phone}`} className="hover:underline" style={{ color: 'var(--color-ink-900)' }}>{lead.phone}</a>
-              <a href={waHref(lead.phone)} target="_blank" rel="noreferrer" title="Message on WhatsApp" aria-label={`Message ${lead.name} on WhatsApp`} className="flex icon-btn items-center justify-center rounded-md border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-status-ok)' }}>
+              <a href={waHref(lead.phone)} target="_blank" rel="noreferrer" onClick={(e) => onWhatsAppLinkClick(e, waHref(lead.phone!))} title="Message on WhatsApp" aria-label={`Message ${lead.name} on WhatsApp`} className="flex icon-btn items-center justify-center rounded-md border" style={{ borderColor: 'var(--color-border)', color: 'var(--color-status-ok)' }}>
                 <MessageCircle size={13} strokeWidth={2} />
               </a>
             </div>

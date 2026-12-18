@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { MoreVertical } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useMediaQuery } from '../../lib/use-media-query';
+import { isWhatsAppLink, onWhatsAppLinkClick } from '../../lib/whatsapp';
 
 export interface RowAction {
   label: string;
@@ -192,7 +193,10 @@ export function ActionMenu({ actions, label, heading }: { actions: RowAction[]; 
           <div key={`${a.label}-${i}`}>
             {a.separatorBefore && i > 0 && <div role="separator" className="my-1 border-t" style={{ borderColor: 'var(--color-border)' }} />}
             {a.href && !a.disabled ? (
-              <a {...common} href={a.href} {...(a.external ? { target: '_blank', rel: 'noreferrer' } : {})} onClick={() => close(false)}>
+              <a {...common} href={a.href} {...(a.external ? { target: '_blank', rel: 'noreferrer' } : {})} onClick={(e) => {
+                if (isWhatsAppLink(a.href)) onWhatsAppLinkClick(e, a.href);
+                close(false);
+              }}>
                 {content}
               </a>
             ) : (
