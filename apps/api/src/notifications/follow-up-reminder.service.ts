@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { LeadStage, Role } from '../../generated/prisma/client.js';
+import { LeadStatus, Role } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificationsService } from './notifications.service.js';
 import { localNow, msUntilNextHour } from '../common/local-time.js';
@@ -105,7 +105,7 @@ export class FollowUpReminderService implements OnModuleInit, OnModuleDestroy {
     const leads = await this.prisma.lead.findMany({
       where: {
         active: true,
-        stage: { notIn: [LeadStage.WON, LeadStage.LOST] },
+        status: { not: LeadStatus.DORMANT },
         followUpAt: { not: null, lt: startOfTomorrow },
       },
       select: { name: true, company: true, followUpAt: true, assignedToId: true, createdById: true },

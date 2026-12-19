@@ -6,7 +6,7 @@ import { Permissions } from '../auth/permissions.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { Module, Role } from '../../generated/prisma/client.js';
-import { CreateLeadDto, UpdateLeadDto } from './dto/lead.dto.js';
+import { AddInteractionDto, CreateLeadDto, SetFollowUpDto, SetStatusDto, UpdateLeadDto } from './dto/lead.dto.js';
 
 @UseGuards(JwtAuthGuard)
 @Controller('leads')
@@ -16,12 +16,8 @@ export class LeadsController {
   @UseGuards(PermissionsGuard)
   @Permissions(Module.LEADS)
   @Get()
-  findAll(
-    @Query('stage') stage?: string,
-    @Query('assignedToId') assignedToId?: string,
-    @Query('status') status?: 'active' | 'archived' | 'all',
-  ) {
-    return this.leads.findAll({ stage, assignedToId, status });
+  findAll(@Query('status') status?: 'active' | 'archived' | 'all') {
+    return this.leads.findAll({ status });
   }
 
   @UseGuards(PermissionsGuard)
@@ -43,6 +39,34 @@ export class LeadsController {
   @Patch(':id')
   update(@Param('id') id: string, @Body() body: UpdateLeadDto) {
     return this.leads.update(id, body);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.LEADS)
+  @Post(':id/interactions')
+  addInteraction(@Param('id') id: string, @Req() req: any, @Body() body: AddInteractionDto) {
+    return this.leads.addInteraction(id, req.user.sub, body);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.LEADS)
+  @Delete(':id/interactions/:interactionId')
+  removeInteraction(@Param('id') id: string, @Param('interactionId') interactionId: string, @Req() req: any) {
+    return this.leads.removeInteraction(id, interactionId, { id: req.user.sub, role: req.user.role });
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.LEADS)
+  @Patch(':id/follow-up')
+  setFollowUp(@Param('id') id: string, @Body() body: SetFollowUpDto) {
+    return this.leads.setFollowUp(id, body);
+  }
+
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.LEADS)
+  @Patch(':id/status')
+  setStatus(@Param('id') id: string, @Body() body: SetStatusDto) {
+    return this.leads.setStatus(id, body.status);
   }
 
   @UseGuards(PermissionsGuard)

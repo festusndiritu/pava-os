@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { Archive, Download, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, Target, Trash2, UserPlus, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Archive, Download, MapPin, MessageCircle, MessageSquarePlus, Pencil, Phone, Plus, RotateCcw, Search, Target, Trash2, UserPlus, X } from 'lucide-react';
 import { leadsApi, type Lead } from '../../../lib/leads-api';
 import { LeadFormDrawer } from '../../../components/leads/LeadFormDrawer';
+import { LeadDetailDrawer } from '../../../components/leads/LeadDetailDrawer';
 import { ApiError } from '../../../lib/api';
-import { fmtNumber } from '../../../lib/format';
 import { useClientTable, useRowSelection } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { downloadCsv } from '../../../lib/csv';
@@ -17,55 +17,46 @@ import { toast } from '../../../components/ui/Toast';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { PermanentDeleteDialog } from '../../../components/ui/PermanentDeleteDialog';
 import { useAuth } from '../../../lib/auth-context';
+import { TOUCH_LABELS, ago, followUpInfo, isDue } from '../../../lib/lead-follow-up';
 
-/** This used to be an 8-stage Kanban board. */
+/** Leads are people we keep in touch with: no won/lost, just what was said and when to reach out next. */
 
-type Tab = 'open' | 'won' | 'lost' | 'archived';
-
-function fmtDate(iso: string) {
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(iso));
-}
-
-function followUpInfo(iso: string | null): { label: string; color: string } {
-  if (!iso) return { label: 'No follow-up set', color: 'var(--color-ink-600)' };
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const due = new Date(iso);
-  const startOfDue = new Date(due.getFullYear(), due.getMonth(), due.getDate());
-  const diffDays = Math.round((startOfDue.getTime() - startOfToday.getTime()) / 86_400_000);
-  if (diffDays < 0) return { label: `Overdue · ${fmtDate(iso)}`, color: 'var(--color-status-bad)' };
-  if (diffDays === 0) return { label: 'Follow up today', color: 'var(--color-status-warn)' };
-  if (diffDays === 1) return { label: 'Follow up tomorrow', color: 'var(--color-ink-900)' };
-  return { label: `Follow up ${fmtDate(iso)}`, color: 'var(--color-ink-900)' };
-}
+type Tab = 'due' | 'all' | 'dormant' | 'archived';
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'open', label: 'Active' },
-  { key: 'won', label: 'Won' },
-  { key: 'lost', label: 'Lost' },
+  { key: 'due', label: 'Due' },
+  { key: 'all', label: 'All' },
+  { key: 'dormant', label: 'Dormant' },
   { key: 'archived', label: 'Archived' },
 ];
+
+const muted = { color: 'var(--color-ink-600)' };
+
+function lastNote(lead: Lead) {
+  return lead.interactions[0]?.note ?? null;
+}
 
 export default function LeadsPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [archived, setArchived] = useState<Lead[] | null>(null);
-  const [tab, setTab] = useState<Tab>('open');
+  const [tab, setTab] = useState<Tab>('due');
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Lead | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState<'archive' | 'restore' | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [deleting, setDeleting] = useState<Lead | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLeads(await leadsApi.list('active'));
-  }
+  }, []);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   useEffect(() => {
     if (tab === 'archived' && archived === null) {
@@ -73,15 +64,16 @@ export default function LeadsPage() {
     }
   }, [tab, archived]);
 
-  // Lets global search (Ctrl/Cmd+K) land straight on a lead's edit drawer via `/leads?open=<id>`,
-  // regardless of which tab it'd otherwise fall under — a lead fetched by id doesn't depend on the
-  // lists above.
+  // Lets global search (Ctrl/Cmd+K) land straight on a lead via `/leads?open=<id>`.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('open');
-    if (id) leadsApi.get(id).then((l) => { setEditing(l); setFormOpen(true); }).catch(() => {});
+    if (id) setViewingId(id);
   }, []);
 
+  const closeDetail = useCallback(() => setViewingId(null), []);
+
   function openEdit(lead: Lead) {
+    setViewingId(null);
     setEditing(lead);
     setFormOpen(true);
   }
@@ -89,9 +81,19 @@ export default function LeadsPage() {
   async function convert(lead: Lead) {
     try {
       await leadsApi.convertToCustomer(lead.id);
+      toast.success('Added to customers');
       load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't convert lead");
+    }
+  }
+
+  async function setDormant(lead: Lead, dormant: boolean) {
+    try {
+      await leadsApi.setStatus(lead.id, dormant ? 'DORMANT' : 'PROSPECT');
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't update lead");
     }
   }
 
@@ -120,29 +122,27 @@ export default function LeadsPage() {
     const source = tab === 'archived' ? archived : leads;
     if (!source) return null;
     const bucketed =
-      tab === 'won' ? source.filter((l) => l.stage === 'WON')
-      : tab === 'lost' ? source.filter((l) => l.stage === 'LOST')
-      : tab === 'archived' ? source
-      : source.filter((l) => l.stage !== 'WON' && l.stage !== 'LOST');
-    const filtered = q
-      ? bucketed.filter((l) => [l.name, l.company, l.phone, l.location, l.notes].some((v) => v?.toLowerCase().includes(q)))
+      tab === 'due' ? source.filter(isDue)
+      : tab === 'dormant' ? source.filter((l) => l.status === 'DORMANT')
+      : tab === 'all' ? source.filter((l) => l.status !== 'DORMANT')
+      : source;
+    return q
+      ? bucketed.filter((l) => [l.name, l.company, l.contactRole, l.phone, l.location, l.interest, lastNote(l)].some((v) => v?.toLowerCase().includes(q)))
       : bucketed;
-    return filtered;
   }, [tab, leads, archived, q]);
 
-  const overdueCount = leads?.filter((l) => l.stage !== 'WON' && l.stage !== 'LOST' && l.followUpAt && new Date(l.followUpAt) < new Date()).length ?? 0;
+  const dueCount = leads?.filter(isDue).length ?? 0;
 
-  // Follow-up soonest first on the open tab (leads with no follow-up last), most recently touched
-  // first elsewhere.
+  // Due: soonest follow-up first. Elsewhere: most recently touched first.
   const table = useClientTable<Lead>({
     rows,
     sortValues: {
       name: (l) => l.name,
       contact: (l) => l.phone,
-      note: (l) => l.notes,
-      when: (l) => (tab === 'open' ? l.followUpAt : l.updatedAt),
+      last: (l) => l.lastContactAt,
+      next: (l) => l.followUpAt,
     },
-    defaultSort: { id: 'when', dir: tab === 'open' ? 'asc' : 'desc' },
+    defaultSort: tab === 'due' ? { id: 'next', dir: 'asc' } : { id: 'last', dir: 'desc' },
     deps: [tab, q],
   });
   const selection = useRowSelection<Lead>((l) => l.id, [tab, q]);
@@ -164,13 +164,21 @@ export default function LeadsPage() {
   }
 
   function exportRows(list: Lead[]) {
-    const head = ['Name', 'Company', 'Phone', 'Location', 'Stage', 'Follow-up', 'Expected value (KSh)', 'Notes'];
+    const head = ['Name', 'Company', 'Position', 'Phone', 'Location', 'Interested in', 'Status', 'Last contact', 'Next follow-up', 'Last note'];
     downloadCsv(
       `leads-${new Date().toISOString().slice(0, 10)}.csv`,
-      [head, ...list.map((l) => [l.name, l.company, l.phone, l.location, l.stage, l.followUpAt?.slice(0, 10), l.expectedValue, l.notes])],
+      [head, ...list.map((l) => [l.name, l.company, l.contactRole, l.phone, l.location, l.interest, l.status, l.lastContactAt.slice(0, 10), l.followUpAt?.slice(0, 10), lastNote(l)])],
     );
     toast.success(`Exported ${list.length} lead${list.length === 1 ? '' : 's'}`);
   }
+
+  const touchLine = (lead: Lead) => {
+    const t = lead.interactions[0];
+    return t ? `${TOUCH_LABELS[t.type]} · ${ago(t.createdAt)}` : ago(lead.lastContactAt);
+  };
+
+  const statusTag = (lead: Lead) =>
+    lead.status === 'CUSTOMER' ? <span className="ml-2 text-xs font-medium" style={{ color: 'var(--color-status-ok)' }}>Customer</span> : null;
 
   const columns: Column<Lead>[] = [
     {
@@ -181,10 +189,10 @@ export default function LeadsPage() {
         <>
           <p className="font-medium" style={{ color: 'var(--color-ink-900)' }}>
             {lead.name}
-            {lead.convertedCustomerId && <span className="ml-2 text-xs font-medium" style={{ color: 'var(--color-status-ok)' }}>Converted</span>}
+            {statusTag(lead)}
           </p>
-          {lead.company && <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>{lead.company}</p>}
-          {lead.expectedValue != null && <p className="text-xs data-num" style={{ color: 'var(--color-ink-600)' }}>KSh {fmtNumber(lead.expectedValue)}</p>}
+          {(lead.contactRole || lead.company) && <p className="text-xs" style={muted}>{[lead.contactRole, lead.company].filter(Boolean).join(' · ')}</p>}
+          {lead.interest && <p className="text-xs" style={muted}>Wants {lead.interest}</p>}
         </>
       ),
     },
@@ -193,7 +201,7 @@ export default function LeadsPage() {
       header: 'Contact',
       sortable: true,
       cell: (lead) => (
-        <div style={{ color: 'var(--color-ink-600)' }}>
+        <div style={muted}>
           {lead.phone ? (
             <div className="flex items-center gap-2">
               <a href={`tel:${lead.phone}`} className="hover:underline" style={{ color: 'var(--color-ink-900)' }}>{lead.phone}</a>
@@ -209,28 +217,26 @@ export default function LeadsPage() {
       ),
     },
     {
-      id: 'note',
-      header: 'Note',
+      id: 'last',
+      header: 'Last touch',
       sortable: true,
+      defaultDir: 'desc',
       hideBelow: 'lg',
       cell: (lead) => (
-        <p className="max-w-xs truncate text-xs" title={lead.notes ?? undefined} style={{ color: 'var(--color-ink-600)' }}>
-          {lead.notes || '—'}
-        </p>
+        <>
+          <p className="text-xs font-medium" style={{ color: 'var(--color-ink-900)' }}>{touchLine(lead)}</p>
+          <p className="max-w-xs truncate text-xs" title={lastNote(lead) ?? undefined} style={muted}>{lastNote(lead) || '—'}</p>
+        </>
       ),
     },
     {
-      id: 'when',
-      header: tab === 'open' ? 'Follow-up' : 'Updated',
+      id: 'next',
+      header: 'Next',
       sortable: true,
-      defaultDir: tab === 'open' ? 'asc' : 'desc',
+      defaultDir: 'asc',
       cell: (lead) => {
-        const fu = followUpInfo(lead.followUpAt);
-        return (
-          <span className="text-xs font-medium" style={{ color: tab === 'open' ? fu.color : 'var(--color-ink-600)' }}>
-            {tab === 'open' ? fu.label : fmtDate(lead.updatedAt)}
-          </span>
-        );
+        const fu = followUpInfo(lead);
+        return <span className="text-xs font-medium" style={{ color: fu.color }}>{fu.label}</span>;
       },
     },
   ];
@@ -238,31 +244,34 @@ export default function LeadsPage() {
   const actions = (lead: Lead): (RowAction | false)[] => [
     !!lead.phone && { label: 'Call', icon: Phone, href: `tel:${lead.phone}`, hint: lead.phone },
     !!lead.phone && { label: 'WhatsApp', icon: MessageCircle, href: waHref(lead.phone), external: true },
-    lead.stage === 'WON' && !lead.convertedCustomerId && { label: 'Convert to customer', icon: UserPlus, tone: 'accent', onClick: () => convert(lead) },
-    { label: 'Edit lead', icon: Pencil, onClick: () => openEdit(lead) },
+    tab !== 'archived' && { label: 'Log a touch', icon: MessageSquarePlus, tone: 'accent', onClick: () => setViewingId(lead.id) },
+    tab !== 'archived' && !lead.convertedCustomerId && { label: 'Add to customers', icon: UserPlus, onClick: () => convert(lead) },
+    { label: 'Edit details', icon: Pencil, onClick: () => openEdit(lead) },
+    tab !== 'archived' && lead.status !== 'CUSTOMER' && { label: lead.status === 'DORMANT' ? 'Reactivate' : 'Mark dormant', icon: RotateCcw, onClick: () => setDormant(lead, lead.status !== 'DORMANT') },
     tab === 'archived' ? { label: 'Restore', icon: RotateCcw, tone: 'accent', separatorBefore: true, onClick: () => restoreLead(lead) } : { label: 'Archive', icon: Archive, tone: 'danger', separatorBefore: true, onClick: () => archiveLead(lead) },
     // Only an admin, and only from the Archived tab. The server refuses a lead that was converted to a customer.
     tab === 'archived' && isAdmin && { label: 'Delete permanently', icon: Trash2, tone: 'danger', onClick: () => setDeleting(lead) },
   ];
 
   const renderCard = (lead: Lead) => {
-    const fu = followUpInfo(lead.followUpAt);
+    const fu = followUpInfo(lead);
     return (
       <div className="flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate font-medium" style={{ color: 'var(--color-ink-900)' }}>
               {lead.name}
-              {lead.convertedCustomerId && <span className="ml-2 text-xs font-medium" style={{ color: 'var(--color-status-ok)' }}>Converted</span>}
+              {statusTag(lead)}
             </p>
-            {lead.company && <p className="truncate text-xs" style={{ color: 'var(--color-ink-600)' }}>{lead.company}</p>}
+            {(lead.contactRole || lead.company) && <p className="truncate text-xs" style={muted}>{[lead.contactRole, lead.company].filter(Boolean).join(' · ')}</p>}
           </div>
-          <p className="shrink-0 text-xs font-medium" style={{ color: tab === 'open' ? fu.color : 'var(--color-ink-600)' }}>
-            {tab === 'open' ? fu.label : fmtDate(lead.updatedAt)}
-          </p>
+          <p className="shrink-0 text-xs font-medium" style={{ color: fu.color }}>{fu.label}</p>
         </div>
-        {lead.location && <p className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-ink-600)' }}><MapPin size={11} strokeWidth={2} />{lead.location}</p>}
-        {lead.notes && <p className="truncate text-xs" style={{ color: 'var(--color-ink-600)' }}>{lead.notes}</p>}
+        {lead.interest && <p className="truncate text-xs" style={muted}>Wants {lead.interest}</p>}
+        <p className="truncate text-xs" style={muted}>
+          {touchLine(lead)}
+          {lastNote(lead) ? ` · ${lastNote(lead)}` : ''}
+        </p>
       </div>
     );
   };
@@ -288,13 +297,13 @@ export default function LeadsPage() {
 
   const emptyState = (
     <>
-      <Target size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
+      <Target size={28} strokeWidth={1.5} className="mx-auto mb-2" style={muted} />
       <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-        {q ? 'No leads match your search' : tab === 'open' ? 'Nothing to follow up on' : tab === 'archived' ? 'No archived leads' : `No ${tab} leads yet`}
+        {q ? 'No leads match your search' : tab === 'due' ? 'Nobody due right now' : tab === 'archived' ? 'No archived leads' : tab === 'dormant' ? 'No dormant leads' : 'No leads yet'}
       </p>
-      {!q && tab === 'open' && (
-        <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          Add a lead to start.
+      {!q && (tab === 'all' || tab === 'due') && (
+        <p className="mt-1 text-sm" style={muted}>
+          Add a lead after your next visit.
         </p>
       )}
     </>
@@ -307,8 +316,8 @@ export default function LeadsPage() {
           <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
             Leads
           </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            People to follow up with — sorted by who&apos;s due soonest.
+          <p className="mt-0.5 text-sm" style={muted}>
+            People we keep in touch with: who&apos;s due, and what was said last.
           </p>
         </div>
         <button
@@ -336,9 +345,9 @@ export default function LeadsPage() {
             }}
           >
             {t.label}
-            {t.key === 'open' && overdueCount > 0 && (
+            {t.key === 'due' && dueCount > 0 && (
               <span className="rounded-full px-1.5 py-0.5 text-xs font-semibold text-on-accent" style={{ backgroundColor: 'var(--color-status-bad)' }}>
-                {overdueCount} overdue
+                {dueCount}
               </span>
             )}
           </button>
@@ -346,18 +355,18 @@ export default function LeadsPage() {
       </div>
 
       <div className="relative mt-3 max-w-sm">
-        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
+        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={muted} />
         <input
           type="search"
           aria-label="Search leads"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name, phone, location, note…"
+          placeholder="Search name, phone, interest, note…"
           className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
           style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
         />
         {search && (
-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
+          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={muted}>
             <X size={14} strokeWidth={2} />
           </button>
         )}
@@ -370,7 +379,7 @@ export default function LeadsPage() {
           columns={columns}
           rowKey={(l) => l.id}
           rowLabel={(l) => l.name}
-          onRowClick={openEdit}
+          onRowClick={(l) => (tab === 'archived' ? openEdit(l) : setViewingId(l.id))}
           actions={actions}
           renderCard={renderCard}
           selection={selection}
@@ -379,13 +388,20 @@ export default function LeadsPage() {
         />
       </div>
 
-      <LeadFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={() => { load(); setArchived(null); }} lead={editing} />
+      <LeadDetailDrawer leadId={viewingId} onClose={closeDetail} onChanged={() => { load(); }} onEdit={openEdit} />
+
+      <LeadFormDrawer
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        onSaved={() => { load(); setArchived(null); }}
+        lead={editing}
+      />
 
       {deleting && (
         <PermanentDeleteDialog
           kind="lead"
           name={deleting.name}
-          lost="The lead and its notes are removed for good."
+          lost="The lead and its history are removed for good."
           onDelete={() => leadsApi.hardDelete(deleting.id)}
           onClose={() => setDeleting(null)}
           onDeleted={() => {

@@ -19,7 +19,7 @@ Rules for every patch:
 | 2 | [Mobile back navigation](#2-mobile-back-navigation) | no | patch ready |
 | 3 | [New-version refresh prompt](#3-new-version-refresh-prompt) | no | patch ready |
 | 4 | [Deletions](#4-deletions) | no | patch ready |
-| 5 | [Leads activity log](#5-leads-activity-log) | yes | planned |
+| 5 | [Leads activity log](#5-leads-activity-log) | yes | patch ready (reworked as a relationship log) |
 | 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | planned |
 
 Small and self-contained items go first so each can be checked on a phone
@@ -136,6 +136,14 @@ get forced just to keep a lead on the list.
 
 **Done when.** Logging a call never erases the previous one, a lead can exist
 with no follow-up date, and reminders still fire for dated leads.
+
+**As built.** Leads are an ongoing relationship, not a won/lost pipeline.
+`LeadInteraction` (visit, call, WhatsApp, prices sent, other) holds the log;
+status is Prospect, Customer or Dormant; follow-up is optional and set from
+quick choices (tomorrow, this week, end of month, ...) or an exact date.
+The migration moves each lead's `notes` into its first log entry, then drops
+`notes`, `stage` and `expectedValue` (stage maps to status). Everyone with
+Leads access sees every lead.
 
 ## 6. Partial and merged invoices
 

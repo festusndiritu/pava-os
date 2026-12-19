@@ -1,21 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { FollowUpReminderService } from '../notifications/follow-up-reminder.service.js';
+import { AddInteractionDto, CreateLeadDto, SetFollowUpDto, UpdateLeadDto } from './dto/lead.dto.js';
 
-interface LeadInput {
-  name: string;
-  company?: string;
-  phone?: string;
-  email?: string;
-  location?: string;
-  source?: string;
-  stage?: string;
-  expectedValue?: number;
-  notes?: string;
-  followUpAt?: string | null;
-  assignedToId?: string;
-}
+const byAuthor = { createdBy: { select: { name: true } } };
 
 @Injectable()
 export class LeadsService {
@@ -31,48 +20,110 @@ export class LeadsService {
     if (followUpAt && new Date(followUpAt).getTime() < Date.now() + 86_400_000) this.followUps.requestCheck();
   }
 
-  findAll(params: { stage?: string; assignedToId?: string; status?: 'active' | 'archived' | 'all' } = {}) {
+  // Everyone with Leads access sees every lead. Each row carries its latest touch for the list.
+  findAll(params: { status?: 'active' | 'archived' | 'all' } = {}) {
     const { status = 'active' } = params;
     return this.prisma.lead.findMany({
-      where: {
-        ...(status === 'all' ? {} : { active: status === 'archived' ? false : true }),
-        ...(params.stage ? { stage: params.stage as any } : {}),
-        ...(params.assignedToId ? { assignedToId: params.assignedToId } : {}),
+      where: status === 'all' ? {} : { active: status !== 'archived' },
+      orderBy: [{ followUpAt: { sort: 'asc', nulls: 'last' } }, { lastContactAt: 'asc' }],
+      include: {
+        assignedTo: { select: { id: true, name: true } },
+        interactions: { orderBy: { createdAt: 'desc' }, take: 1, include: byAuthor },
       },
-      orderBy: [{ followUpAt: 'asc' }, { createdAt: 'desc' }],
-      include: { createdBy: { select: { name: true } }, assignedTo: { select: { id: true, name: true } } },
     });
   }
 
   async findOne(id: string) {
     const lead = await this.prisma.lead.findUnique({
       where: { id },
-      include: { createdBy: { select: { name: true } }, assignedTo: { select: { id: true, name: true } }, convertedCustomer: true },
+      include: {
+        ...byAuthor,
+        assignedTo: { select: { id: true, name: true } },
+        convertedCustomer: true,
+        interactions: { orderBy: { createdAt: 'desc' }, include: byAuthor },
+      },
     });
     if (!lead) throw new NotFoundException('Lead not found');
     return lead;
   }
 
-  async create(createdById: string, data: LeadInput) {
-    const { followUpAt, ...rest } = data;
-    const lead = await this.prisma.lead.create({
-      data: { ...rest, followUpAt: followUpAt ? new Date(followUpAt) : undefined, createdById } as any,
+  async create(createdById: string, data: CreateLeadDto) {
+    const { note, touchType, followUpAt, followUpHint, ...rest } = data;
+    const text = note?.trim();
+    const id = await this.prisma.$transaction(async (tx) => {
+      const lead = await tx.lead.create({
+        data: {
+          ...rest,
+          followUpAt: followUpAt ? new Date(followUpAt) : undefined,
+          followUpHint: followUpAt ? followUpHint : undefined,
+          createdById,
+        },
+      });
+      if (text) await tx.leadInteraction.create({ data: { leadId: lead.id, type: touchType ?? 'VISIT', note: text, createdById } });
+      return lead.id;
     });
     this.noteFollowUp(followUpAt);
-    return lead;
+    return this.findOne(id);
   }
 
-  async update(id: string, data: Partial<LeadInput>) {
-    const { followUpAt, ...rest } = data;
-    const lead = await this.prisma.lead.update({
+  async update(id: string, data: UpdateLeadDto) {
+    await this.prisma.lead.update({ where: { id }, data });
+    return this.findOne(id);
+  }
+
+  // Logs a touch (visit, call, WhatsApp, prices sent). Optionally moves the next follow-up in the
+  // same step, and brings a dormant lead back to life.
+  async addInteraction(id: string, userId: string, dto: AddInteractionDto) {
+    const lead = await this.findOne(id);
+    const { type, note, changeFollowUp, followUpAt, followUpHint } = dto;
+    const setsDate = changeFollowUp && followUpAt;
+    await this.prisma.$transaction([
+      this.prisma.leadInteraction.create({ data: { leadId: id, type, note: note?.trim() || undefined, createdById: userId } }),
+      this.prisma.lead.update({
+        where: { id },
+        data: {
+          lastContactAt: new Date(),
+          ...(lead.status === 'DORMANT' ? { status: 'PROSPECT' as const } : {}),
+          ...(changeFollowUp ? { followUpAt: followUpAt ? new Date(followUpAt) : null, followUpHint: followUpAt ? (followUpHint ?? 'DATE') : null } : {}),
+        },
+      }),
+    ]);
+    if (setsDate) this.noteFollowUp(followUpAt);
+    return this.findOne(id);
+  }
+
+  async setFollowUp(id: string, dto: SetFollowUpDto) {
+    const lead = await this.findOne(id);
+    const { followUpAt } = dto;
+    await this.prisma.lead.update({
       where: { id },
-      data: { ...rest, ...(followUpAt === null ? { followUpAt: null } : followUpAt ? { followUpAt: new Date(followUpAt) } : {}) } as any,
+      data: {
+        followUpAt: followUpAt ? new Date(followUpAt) : null,
+        followUpHint: followUpAt ? (dto.followUpHint ?? 'DATE') : null,
+        ...(followUpAt && lead.status === 'DORMANT' ? { status: 'PROSPECT' as const } : {}),
+      },
     });
     this.noteFollowUp(followUpAt);
-    return lead;
+    return this.findOne(id);
   }
 
-  // Closes the loop brief §31 describes: Lead -> Quote -> Customer -> Sale.
+  async setStatus(id: string, status: 'PROSPECT' | 'DORMANT') {
+    const lead = await this.findOne(id);
+    // A customer stays a customer; dormant/active only applies to people who haven't bought.
+    if (lead.status === 'CUSTOMER') throw new BadRequestException('This lead is already a customer');
+    await this.prisma.lead.update({ where: { id }, data: { status } });
+    return this.findOne(id);
+  }
+
+  async removeInteraction(id: string, interactionId: string, actor: { id: string; role?: string }) {
+    const entry = await this.prisma.leadInteraction.findFirst({ where: { id: interactionId, leadId: id } });
+    if (!entry) throw new NotFoundException('Entry not found');
+    if (entry.createdById !== actor.id && actor.role !== 'ADMIN') throw new ForbiddenException('You can only remove your own entries');
+    await this.prisma.leadInteraction.delete({ where: { id: interactionId } });
+    return this.findOne(id);
+  }
+
+  // A lead that bought becomes a customer record; the lead and its history stay.
   async convertToCustomer(id: string, actorId: string) {
     const lead = await this.findOne(id);
     if (lead.convertedCustomerId) {
@@ -83,14 +134,14 @@ export class LeadsService {
       data: { name: lead.company || lead.name, businessName: lead.company ? lead.name : undefined, phone: lead.phone, notes: lead.location ? `Location: ${lead.location}` : undefined },
     });
 
-    const updated = await this.prisma.lead.update({
-      where: { id },
-      data: { stage: 'WON', convertedCustomerId: customer.id },
-    });
+    await this.prisma.$transaction([
+      this.prisma.lead.update({ where: { id }, data: { status: 'CUSTOMER', convertedCustomerId: customer.id } }),
+      this.prisma.leadInteraction.create({ data: { leadId: id, type: 'OTHER', note: 'Became a customer', createdById: actorId } }),
+    ]);
 
     await this.audit.log({ actorId, action: 'lead.converted', entityType: 'Lead', entityId: id, metadata: { customerId: customer.id } });
 
-    return { lead: updated, customer };
+    return { lead: await this.findOne(id), customer };
   }
 
   // Soft delete — same convention as Customer/Product.
@@ -108,7 +159,7 @@ export class LeadsService {
   }
 
   // Permanent — only ever called on an already-archived lead (enforced by the controller/guard
-  // below), and only once nothing references it.
+  // below), and only once nothing references it. Its log goes with it.
   async hardDelete(id: string, actorId: string) {
     const lead = await this.findOne(id);
     if (lead.active) throw new BadRequestException('Archive this lead before deleting it permanently');

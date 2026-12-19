@@ -105,15 +105,20 @@ enum ExpenseStatus {
   PAID
 }
 
-enum LeadStage {
-  NEW
-  CONTACTED
-  QUALIFIED
-  QUOTE_REQUIRED
-  QUOTE_SENT
-  NEGOTIATING
-  WON
-  LOST
+// Not a pipeline: a lead is someone we keep in touch with. PROSPECT hasn't bought, CUSTOMER has,
+// DORMANT stopped responding (kept, not "lost").
+enum LeadStatus {
+  PROSPECT
+  CUSTOMER
+  DORMANT
+}
+
+enum LeadTouchType {
+  VISIT
+  CALL
+  WHATSAPP
+  PRICES_SENT
+  OTHER
 }
 
 model User {
@@ -139,6 +144,7 @@ model User {
   documents             Document[]            @relation("CreatedByUser")
   leadsCreated          Lead[]                @relation("LeadCreatedBy")
   leadsAssigned         Lead[]                @relation("LeadAssignedTo")
+  leadInteractions      LeadInteraction[]     @relation("LeadInteractionBy")
   contactsCreated       Contact[]             @relation("ContactCreatedBy")
   priceChanges          ProductPriceHistory[]
   sessions              Session[]
@@ -420,32 +426,49 @@ model CustomerLedgerEntry {
   @@index([documentId])
 }
 
-// Sales pipeline leads — separate from the operational Contact phone book (brief §33)
+// Prospects we keep in touch with (brief §33): a log of touches, a soft next-follow-up, no won/lost
 model Lead {
-  id                  String     @id @default(cuid())
+  id                  String            @id @default(cuid())
   name                String
   company             String?
+  contactRole         String?
   phone               String?
   email               String?
   location            String?
   source              String?
-  stage               LeadStage  @default(NEW)
-  expectedValue       Int?
-  notes               String?
+  interest            String?
+  status              LeadStatus        @default(PROSPECT)
   followUpAt          DateTime?
+  followUpHint        String?
+  lastContactAt       DateTime          @default(now())
   assignedToId        String?
-  assignedTo          User?      @relation("LeadAssignedTo", fields: [assignedToId], references: [id])
+  assignedTo          User?             @relation("LeadAssignedTo", fields: [assignedToId], references: [id])
   convertedCustomerId String?
-  convertedCustomer   Customer?  @relation(fields: [convertedCustomerId], references: [id])
-  active              Boolean    @default(true)
+  convertedCustomer   Customer?         @relation(fields: [convertedCustomerId], references: [id])
+  active              Boolean           @default(true)
   createdById         String
-  createdBy           User       @relation("LeadCreatedBy", fields: [createdById], references: [id])
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
+  createdBy           User              @relation("LeadCreatedBy", fields: [createdById], references: [id])
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  interactions        LeadInteraction[]
 
-  @@index([stage])
+  @@index([status])
   @@index([assignedToId])
   @@index([active])
+  @@index([followUpAt])
+}
+
+model LeadInteraction {
+  id          String        @id @default(cuid())
+  leadId      String
+  lead        Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        LeadTouchType @default(CALL)
+  note        String?
+  createdById String
+  createdBy   User          @relation("LeadInteractionBy", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now())
+
+  @@index([leadId, createdAt])
 }
 
 // Operational phone book: suppliers, drivers, technicians (brief §32)
