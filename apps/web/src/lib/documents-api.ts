@@ -4,7 +4,7 @@ import type { Customer } from './customers-api';
 import type { PaymentLine } from './pos-api';
 
 export type DocumentType = 'QUOTE' | 'INVOICE' | 'RECEIPT' | 'DELIVERY_NOTE';
-export type DocumentStatus = 'DRAFT' | 'QUOTED' | 'INVOICED' | 'PAID' | 'CANCELLED' | 'SUSPENDED';
+export type DocumentStatus = 'DRAFT' | 'QUOTED' | 'INVOICED' | 'PAID' | 'CANCELLED' | 'SUSPENDED' | 'MERGED';
 export type TransportMode = 'NONE' | 'ITEMIZED' | 'DISTRIBUTED';
 
 export interface DocumentItem {
@@ -38,6 +38,11 @@ export interface SaleDocument {
   customerId: string | null;
   customerName: string | null;
   customer: Customer | null;
+  /** Set while this invoice is held by a merged invoice. */
+  mergedIntoId?: string | null;
+  mergedInto?: { id: string; invoiceNumber: string | null } | null;
+  /** On a merged invoice: the invoices it holds, oldest first. Its payments are theirs, combined. */
+  mergedChildren?: { id: string; invoiceNumber: string | null; total: number; status: DocumentStatus; payments: { amount: number }[] }[];
   createdBy: { name: string };
   transportMode: TransportMode;
   transportAmount: number;
@@ -166,6 +171,10 @@ export const documentsApi = {
   update: (id: string, data: CreateDocumentInput) => api.patch<SaleDocument>(`/documents/${id}`, data),
   convertToInvoice: (id: string, opts: { fulfilment?: { itemId: string; stockQty: number; supplierSource?: string }[] } = {}) =>
     api.post<SaleDocument>(`/documents/${id}/convert-to-invoice`, opts),
+  /** Gathers several of one customer's open invoices into one that can be paid once. */
+  merge: (ids: string[]) => api.post<SaleDocument>('/documents/merge', { ids }),
+  /** Releases the invoices a merged invoice holds; their payments stay. */
+  unmerge: (id: string) => api.post<SaleDocument>(`/documents/${id}/unmerge`),
   /** A part (or the final) payment; the invoice closes itself once nothing is owing. */
   recordPayment: (id: string, body: { payments: PaymentLine[]; discount?: number }) => api.post<SaleDocument>(`/documents/${id}/payments`, body),
   markPaid: (id: string, opts: { paymentMethod?: 'CASH' | 'MPESA'; payments?: PaymentLine[]; changeAction?: 'GIVE' | 'CREDIT'; discount?: number; leaveBalance?: boolean } = {}) =>
@@ -189,4 +198,10 @@ export function paidOn(doc: Pick<SaleDocument, 'payments'>): number {
 /** An invoice that has taken some money but is not yet fully paid. */
 export function isPartPaid(doc: Pick<SaleDocument, 'status' | 'payments'>): boolean {
   return doc.status === 'INVOICED' && paidOn(doc) > 0;
+}
+
+/** Where an invoice (or a merged invoice) stands on payment. */
+export function paymentState(doc: Pick<SaleDocument, 'total' | 'payments'>): 'UNPAID' | 'PART' | 'PAID' {
+  const paid = paidOn(doc);
+  return paid <= 0 ? 'UNPAID' : paid < doc.total ? 'PART' : 'PAID';
 }

@@ -469,9 +469,13 @@ export class DocumentsService {
         customer: true,
         createdBy: { select: { name: true } },
         sourceDocument: { select: { id: true, receiptNumber: true, invoiceNumber: true, quoteNumber: true } },
+        mergedInto: { select: { id: true, invoiceNumber: true } },
+        mergedChildren: { orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }], include: { payments: true } },
       },
     });
     if (!doc) throw new NotFoundException('Document not found');
+    // A merged invoice has no payments of its own: what it shows as paid is what its invoices have taken.
+    if (doc.status === DocumentStatus.MERGED) doc.payments = doc.mergedChildren.flatMap((c) => c.payments);
     return doc;
   }
 
@@ -576,12 +580,13 @@ export class DocumentsService {
     const [rows, counted] = await Promise.all([
       this.prisma.document.findMany({
         where,
-        include: { customer: true, createdBy: { select: { name: true } }, items: true, payments: { select: { amount: true } } },
+        include: { customer: true, createdBy: { select: { name: true } }, items: true, payments: { select: { amount: true } }, mergedChildren: { select: { payments: { select: { amount: true } } } } },
         orderBy: orderByFor(sort),
         ...(limit ? { take: limit, skip: offset ?? 0 } : {}),
       }),
       limit ? this.prisma.document.count({ where }) : Promise.resolve(null),
     ]);
+    for (const r of rows) if (r.status === DocumentStatus.MERGED) r.payments = r.mergedChildren.flatMap((c) => c.payments);
     return { rows, total: counted ?? rows.length };
   }
 
@@ -696,55 +701,72 @@ export class DocumentsService {
     return this.findOne(id);
   }
 
+  // Writes payment rows on one invoice and, when they bring it to zero owing, closes it as a paid
+  // receipt. `expectedPaid` is what the caller saw as paid, so two tills can't both take the same money.
+  private async applyPaymentRows(
+    tx: any,
+    doc: { id: string; total: number; payments: { method: string }[] },
+    rows: [('CASH' | 'MPESA'), number][],
+    expectedPaid: number,
+    actorId: string,
+  ): Promise<boolean> {
+    const now = await tx.documentPayment.aggregate({ where: { documentId: doc.id }, _sum: { amount: true } });
+    if ((now._sum.amount ?? 0) !== expectedPaid) throw new BadRequestException('A payment was just recorded on this invoice — reopen it and try again');
+    await tx.documentPayment.createMany({
+      data: rows.map(([method, amt]) => ({ documentId: doc.id, method: method as PaymentMethod, amount: amt, createdById: actorId })),
+    });
+    const added = rows.reduce((sum, [, amt]) => sum + amt, 0);
+    if (expectedPaid + added !== doc.total) return false;
+
+    const methods = new Set<string>([...doc.payments.map((p) => p.method), ...rows.map(([m]) => m)]);
+    const receiptNumber = await this.settings.nextNumber('RECEIPT', tx);
+    const closed = await tx.document.updateMany({
+      where: { id: doc.id, status: DocumentStatus.INVOICED },
+      data: {
+        type: DocumentType.RECEIPT,
+        status: DocumentStatus.PAID,
+        paidAt: new Date(),
+        receiptNumber,
+        paymentMethod: methods.size > 1 ? PaymentMethod.MIXED : ([...methods][0] as PaymentMethod),
+      },
+    });
+    if (closed.count === 0) throw new BadRequestException('This invoice changed while you were taking payment — reopen it and try again');
+    return true;
+  }
+
+  private tenders(input: TenderInput[]) {
+    const byMethod = new Map<'CASH' | 'MPESA', number>();
+    for (const t of input) {
+      if (!Number.isInteger(t.amount) || t.amount <= 0) throw new BadRequestException('Each payment must be a whole amount above zero');
+      byMethod.set(t.method, (byMethod.get(t.method) || 0) + t.amount);
+    }
+    return { byMethod, amount: [...byMethod.values()].reduce((a, b) => a + b, 0) };
+  }
+
   // Takes one or more payments against an invoice that is waiting for payment. Paid so far is always
   // the sum of the payment rows; once nothing is owing the invoice becomes a paid receipt by itself.
   async recordPayment(id: string, actorId: string, actorRole: Role, input: { payments: TenderInput[]; discount?: number }) {
     let doc = await this.findOne(id);
+    if (doc.status === DocumentStatus.MERGED) return this.recordMergedPayment(doc, actorId, input);
     if (doc.status !== DocumentStatus.INVOICED) {
       throw new BadRequestException('Payments can only be recorded on an invoice that is waiting for payment');
     }
     if (doc.customer?.isCredit) {
       throw new BadRequestException('This customer has a credit account from before; settle their invoices with Mark paid');
     }
+    if (doc.mergedIntoId && input.discount !== undefined) {
+      throw new BadRequestException('This invoice is part of a merged invoice, so it cannot be settled for a different amount');
+    }
 
     const paidBefore = doc.payments.reduce((sum, p) => sum + p.amount, 0);
     doc = await this.applySettlementDiscount(doc, actorId, actorRole, input.discount);
 
-    const byMethod = new Map<'CASH' | 'MPESA', number>();
-    for (const t of input.payments) {
-      if (!Number.isInteger(t.amount) || t.amount <= 0) throw new BadRequestException('Each payment must be a whole amount above zero');
-      byMethod.set(t.method, (byMethod.get(t.method) || 0) + t.amount);
-    }
-    const amount = [...byMethod.values()].reduce((a, b) => a + b, 0);
+    const { byMethod, amount } = this.tenders(input.payments);
     const owing = doc.total - paidBefore;
     if (amount > owing) throw new BadRequestException(`That is more than the KSh ${owing} still owing on this invoice`);
-    const settles = amount === owing;
 
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const now = await tx.documentPayment.aggregate({ where: { documentId: id }, _sum: { amount: true } });
-      if ((now._sum.amount ?? 0) !== paidBefore) throw new BadRequestException('A payment was just recorded on this invoice — reopen it and try again');
-
-      await tx.documentPayment.createMany({
-        data: [...byMethod].map(([method, amt]) => ({ documentId: id, method: method as PaymentMethod, amount: amt, createdById: actorId })),
-      });
-
-      if (settles) {
-        const methods = new Set<string>([...doc.payments.map((p) => p.method), ...byMethod.keys()]);
-        const receiptNumber = await this.settings.nextNumber('RECEIPT', tx);
-        const closed = await tx.document.updateMany({
-          where: { id, status: DocumentStatus.INVOICED },
-          data: {
-            type: DocumentType.RECEIPT,
-            status: DocumentStatus.PAID,
-            paidAt: new Date(),
-            receiptNumber,
-            paymentMethod: methods.size > 1 ? PaymentMethod.MIXED : ([...methods][0] as PaymentMethod),
-          },
-        });
-        if (closed.count === 0) throw new BadRequestException('This invoice changed while you were taking payment — reopen it and try again');
-      }
-      return tx.document.findUnique({ where: { id } });
-    });
+    const settles = await this.prisma.$transaction((tx) => this.applyPaymentRows(tx, doc, [...byMethod], paidBefore, actorId));
+    const updated = await this.findOne(id);
 
     await this.audit.log({
       actorId,
@@ -754,6 +776,132 @@ export class DocumentsService {
       metadata: { amount, methods: Object.fromEntries(byMethod), paidTotal: paidBefore + amount, owing: owing - amount, settled: settles },
     });
     return updated;
+  }
+
+  // Money received on a merged invoice goes to the invoices it holds, oldest first, as ordinary
+  // payments on each — so the merged invoice's balance can never drift from its invoices.
+  private async recordMergedPayment(parent: Awaited<ReturnType<DocumentsService['findOne']>>, actorId: string, input: { payments: TenderInput[]; discount?: number }) {
+    if (input.discount !== undefined) throw new BadRequestException('A merged invoice cannot be settled for a different amount');
+    const open = parent.mergedChildren
+      .filter((c) => c.status === DocumentStatus.INVOICED)
+      .map((c) => {
+        const paid = c.payments.reduce((sum, p) => sum + p.amount, 0);
+        return { doc: c, paid, owing: c.total - paid };
+      })
+      .filter((c) => c.owing > 0);
+    const owingTotal = open.reduce((sum, c) => sum + c.owing, 0);
+    if (owingTotal <= 0) throw new BadRequestException('Everything on this merged invoice is already paid');
+
+    const { byMethod, amount } = this.tenders(input.payments);
+    if (amount > owingTotal) throw new BadRequestException(`That is more than the KSh ${owingTotal} still owing on this merged invoice`);
+
+    const left = new Map(byMethod);
+    const plan: { child: (typeof open)[number]; rows: [('CASH' | 'MPESA'), number][] }[] = [];
+    for (const child of open) {
+      let need = child.owing;
+      const rows: [('CASH' | 'MPESA'), number][] = [];
+      for (const method of ['CASH', 'MPESA'] as const) {
+        const take = Math.min(need, left.get(method) ?? 0);
+        if (take <= 0) continue;
+        rows.push([method, take]);
+        left.set(method, (left.get(method) ?? 0) - take);
+        need -= take;
+      }
+      if (rows.length > 0) plan.push({ child, rows });
+      if (need > 0) break; // the money ran out inside this invoice
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const { child, rows } of plan) await this.applyPaymentRows(tx, child.doc, rows, child.paid, actorId);
+    });
+
+    await this.audit.log({
+      actorId,
+      action: 'document.merged_payment_recorded',
+      entityType: 'Document',
+      entityId: parent.id,
+      metadata: {
+        amount,
+        methods: Object.fromEntries(byMethod),
+        owing: owingTotal - amount,
+        allocations: plan.map(({ child, rows }) => ({ invoiceId: child.doc.id, amount: rows.reduce((sum, [, a]) => sum + a, 0) })),
+      },
+    });
+    return this.findOne(parent.id);
+  }
+
+  // Gathers several of one customer's open invoices into one merged invoice. Nothing on the invoices
+  // changes (stock was taken when each was issued); they are only held together and locked.
+  async mergeInvoices(ids: string[], actorId: string) {
+    const unique = [...new Set(ids)];
+    if (unique.length < 2) throw new BadRequestException('Select at least two invoices to merge');
+    const docs = await this.prisma.document.findMany({
+      where: { id: { in: unique } },
+      orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }],
+    });
+    if (docs.length !== unique.length) throw new NotFoundException('One of those invoices no longer exists');
+    const label = (d: { invoiceNumber: string | null; id: string }) => d.invoiceNumber ?? d.id;
+
+    const customerId = docs[0].customerId;
+    if (!customerId) throw new BadRequestException('Only invoices made out to a customer can be merged');
+    for (const d of docs) {
+      if (d.customerId !== customerId) throw new BadRequestException('Only invoices for the same customer can be merged');
+      if (d.type !== DocumentType.INVOICE || d.status !== DocumentStatus.INVOICED) throw new BadRequestException(`${label(d)} is not waiting for payment, so it cannot be merged`);
+      if (d.mergedIntoId) throw new BadRequestException(`${label(d)} is already part of a merged invoice`);
+    }
+
+    const total = docs.reduce((sum, d) => sum + d.total, 0);
+    const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
+    const parentId = await this.prisma.$transaction(async (tx) => {
+      const invoiceNumber = await this.settings.nextNumber('INVOICE', tx);
+      const parent = await tx.document.create({
+        data: {
+          type: DocumentType.INVOICE,
+          status: DocumentStatus.MERGED,
+          customerId,
+          createdById: actorId,
+          subtotal: total,
+          total,
+          invoiceNumber,
+          invoicedAt: new Date(),
+          items: { create: docs.map((d) => ({ description: `${label(d)} · ${day(d.invoicedAt ?? d.createdAt)}`, qty: 1, unitPrice: d.total, lineTotal: d.total })) },
+        },
+      });
+      const held = await tx.document.updateMany({
+        where: { id: { in: unique }, status: DocumentStatus.INVOICED, mergedIntoId: null },
+        data: { mergedIntoId: parent.id },
+      });
+      if (held.count !== docs.length) throw new BadRequestException('One of those invoices changed while merging — try again');
+      return parent.id;
+    });
+
+    await this.audit.log({
+      actorId,
+      action: 'document.merged',
+      entityType: 'Document',
+      entityId: parentId,
+      metadata: { invoices: docs.map((d) => ({ id: d.id, number: d.invoiceNumber, total: d.total })), total },
+    });
+    return this.findOne(parentId);
+  }
+
+  // Releases the invoices a merged invoice holds. Their payments stay exactly as recorded; the merged
+  // invoice is cancelled (its number stays in the audit trail).
+  async unmerge(id: string, actorId: string) {
+    const parent = await this.findOne(id);
+    if (parent.status !== DocumentStatus.MERGED) throw new BadRequestException('This is not a merged invoice');
+    await this.prisma.$transaction([
+      this.prisma.document.updateMany({ where: { mergedIntoId: id }, data: { mergedIntoId: null } }),
+      this.prisma.document.update({ where: { id }, data: { status: DocumentStatus.CANCELLED, notes: 'Unmerged' } }),
+    ]);
+    await this.audit.log({
+      actorId,
+      action: 'document.unmerged',
+      entityType: 'Document',
+      entityId: id,
+      metadata: { invoices: parent.mergedChildren.map((c) => c.id) },
+    });
+    return this.findOne(id);
   }
 
   async markPaid(
@@ -769,6 +917,7 @@ export class DocumentsService {
     if (doc.payments.length > 0) {
       throw new BadRequestException('This invoice already has payments recorded; use Record payment for the rest');
     }
+    if (doc.mergedIntoId) throw new BadRequestException('This invoice is part of a merged invoice — pay the merged invoice, or unmerge it first');
 
     doc = await this.applySettlementDiscount(doc, actorId, actorRole, input.discount);
 
@@ -821,6 +970,8 @@ export class DocumentsService {
 
   async cancel(id: string, actorId: string) {
     const doc = await this.findOne(id);
+    if (doc.status === DocumentStatus.MERGED) throw new BadRequestException('Unmerge this invoice instead of cancelling it');
+    if (doc.mergedIntoId) throw new BadRequestException('This invoice is part of a merged invoice — unmerge it first');
     if (doc.status === DocumentStatus.INVOICED && doc.payments.length > 0) {
       throw new BadRequestException('Payments have been recorded on this invoice, so it can no longer be cancelled');
     }

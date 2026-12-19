@@ -31,6 +31,7 @@ export class DocumentEditsService {
     if (doc.status !== DocumentStatus.INVOICED && doc.status !== DocumentStatus.PAID) {
       throw new BadRequestException('Only an issued invoice or receipt needs an approved edit — quotes can be edited directly');
     }
+    if (doc.mergedIntoId) throw new BadRequestException('This invoice is part of a merged invoice — unmerge it first');
     const returns = await this.prisma.return.count({ where: { documentId: id } });
     if (returns > 0) {
       throw new BadRequestException('Returns have already been recorded against this sale, so it can no longer be edited');

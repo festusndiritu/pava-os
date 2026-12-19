@@ -38,6 +38,7 @@ export class ReturnsService {
     if (doc.status !== DocumentStatus.PAID && doc.status !== DocumentStatus.INVOICED) {
       throw new BadRequestException('Only a completed sale can be returned against');
     }
+    if (doc.mergedIntoId) throw new BadRequestException('This invoice is part of a merged invoice — unmerge it first');
 
     const returnedByItem = new Map<string, number>();
     for (const ret of doc.returns) {

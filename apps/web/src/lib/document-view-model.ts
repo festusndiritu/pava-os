@@ -181,12 +181,12 @@ function buildFromSource(source: DocumentViewModelSource, settings: BusinessSett
     changeNote,
     balanceNote: source.balanceCollected ? `Includes ${money(source.balanceCollected)} towards an earlier balance (not part of the total)` : null,
     owingNote:
-      source.status === 'INVOICED' && parts.length > 0
+      (source.status === 'INVOICED' || source.status === 'MERGED') && parts.length > 0
         ? `Paid ${money(parts.reduce((sum, p) => sum + p.amount, 0))} · Balance due ${money(source.total - parts.reduce((sum, p) => sum + p.amount, 0))}`
         : source.balanceLeft
           ? `${money(source.balanceLeft)} left owing on account`
           : null,
-    isUnpaid: source.status === 'INVOICED',
+    isUnpaid: source.status === 'INVOICED' || (source.status === 'MERGED' && parts.reduce((sum, p) => sum + p.amount, 0) < source.total),
 
     notes: source.notes,
   };

@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, FilePenLine, Receipt } from 'lucide-react';
-import { documentsApi, isPartPaid, type DocumentListParams, type SaleDocument } from '../../../lib/documents-api';
+import { Download, FilePenLine, Layers, Receipt } from 'lucide-react';
+import { documentsApi, isPartPaid, paymentState, type DocumentListParams, type SaleDocument } from '../../../lib/documents-api';
 import { EditRequestsDialog } from '../../../components/documents/EditRequests';
 import { useAuth } from '../../../lib/auth-context';
+import { ApiError } from '../../../lib/api';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { DocumentDetailDrawer } from '../../../components/documents/DocumentDetailDrawer';
 import { useDocumentActions } from '../../../lib/use-document-actions';
 import { fmtNumber } from '../../../lib/format';
@@ -20,6 +22,7 @@ function fmtDate(iso: string) {
 const STATUS_BADGE: Record<string, { label: string; bg: string; fg: string }> = {
   INVOICED: { label: 'Invoiced', bg: 'var(--color-status-warnSoft)', fg: 'var(--color-status-warn)' },
   PAID: { label: 'Paid', bg: 'var(--color-status-okSoft)', fg: 'var(--color-status-ok)' },
+  MERGED: { label: 'Merged', bg: 'var(--color-accent-soft)', fg: 'var(--color-accent)' },
   CANCELLED: { label: 'Cancelled', bg: 'var(--color-status-badSoft)', fg: 'var(--color-status-bad)' },
 };
 
@@ -29,7 +32,10 @@ const numberOf = (d: SaleDocument) => d.receiptNumber ?? d.invoiceNumber ?? null
 const PART_PAID = { label: 'Part-paid', bg: 'var(--color-status-warnSoft)', fg: 'var(--color-status-warn)' };
 
 function StatusPill({ doc }: { doc: SaleDocument }) {
-  const badge = isPartPaid(doc) ? PART_PAID : (STATUS_BADGE[doc.status] ?? STATUS_BADGE.INVOICED);
+  const state = doc.status === 'MERGED' ? paymentState(doc) : null;
+  const badge = doc.status === 'MERGED'
+    ? { ...STATUS_BADGE.MERGED, label: `Merged · ${state === 'PAID' ? 'paid' : state === 'PART' ? 'part-paid' : 'unpaid'}` }
+    : isPartPaid(doc) ? PART_PAID : (STATUS_BADGE[doc.status] ?? STATUS_BADGE.INVOICED);
   return (
     <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: badge.bg, color: badge.fg }}>
       {badge.label}
@@ -57,7 +63,7 @@ export default function InvoicesPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filters: DocumentListParams = { status: ['INVOICED', 'PAID'] };
+  const filters: DocumentListParams = { status: ['INVOICED', 'PAID', 'MERGED'] };
   const table = useServerTable<SaleDocument>({
     fetcher: (q) => documentsApi.listPage({ ...filters, sort: q.sort, offset: q.offset, limit: q.limit }),
     deps: [],
@@ -66,6 +72,28 @@ export default function InvoicesPage() {
   const { reload: load } = table;
   const documentActions = useDocumentActions({ onOpen: setDetailId, onChanged: load });
   const selection = useRowSelection<SaleDocument>((d) => d.id, []);
+
+  // Open invoices for one customer can be merged so they are paid once.
+  const [mergeConfirm, setMergeConfirm] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const first = selection.items[0];
+  const mergeable = selection.items.length >= 2 && !!first?.customerId && selection.items.every((d) => d.status === 'INVOICED' && !d.mergedIntoId && d.customerId === first.customerId);
+  async function mergeSelected() {
+    setMerging(true);
+    try {
+      const merged = await documentsApi.merge(selection.items.map((d) => d.id));
+      toast.success(`Merged into ${merged.invoiceNumber ?? 'one invoice'}`);
+      selection.replace([]);
+      setMergeConfirm(false);
+      load();
+      setDetailId(merged.id);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't merge these invoices");
+      setMergeConfirm(false);
+    } finally {
+      setMerging(false);
+    }
+  }
 
   const columns: Column<SaleDocument>[] = [
     { id: 'number', header: 'Number', cell: (d) => <span className="data-num" style={{ color: 'var(--color-ink-600)' }}>{numberOf(d) ?? '—'}</span> },
@@ -136,10 +164,23 @@ export default function InvoicesPage() {
           selection={selection}
           selectAllMatching={() => documentsApi.list(filters)}
           bulkActions={
+            <>
+            <button
+              type="button"
+              disabled={!mergeable}
+              title={mergeable ? undefined : 'Select two or more unpaid invoices for the same customer'}
+              onClick={() => setMergeConfirm(true)}
+              className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50"
+              style={{ borderColor: 'var(--color-border)', color: 'var(--color-accent)', backgroundColor: 'var(--color-surface)' }}
+            >
+              <Layers size={14} strokeWidth={2} />
+              Merge selected
+            </button>
             <button type="button" onClick={() => exportRows(selection.items)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}>
               <Download size={14} strokeWidth={2} />
               Export selected
             </button>
+            </>
           }
           empty={
             <>
@@ -160,6 +201,17 @@ export default function InvoicesPage() {
           countPending();
         }}
       />
+      {mergeConfirm && (
+        <ConfirmDialog
+          title={`Merge ${selection.count} invoices?`}
+          description="They are held together as one invoice that can be paid once. Their payments stay on each invoice, and you can unmerge any time."
+          confirmLabel="Merge"
+          tone="default"
+          busy={merging}
+          onCancel={() => setMergeConfirm(false)}
+          onConfirm={mergeSelected}
+        />
+      )}
       {queueOpen && (
         <EditRequestsDialog
           onClose={() => setQueueOpen(false)}

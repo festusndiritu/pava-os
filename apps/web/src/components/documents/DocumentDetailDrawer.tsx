@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { FilePenLine, Pencil, Receipt, Share2, Trash2, Truck } from 'lucide-react';
 import { Drawer } from '../ui/Drawer';
-import { canEditQuote, documentsApi, isPartPaid, paidOn, type EditRequest, type SaleDocument } from '../../lib/documents-api';
+import { canEditQuote, documentsApi, isPartPaid, paidOn, paymentState, type EditRequest, type SaleDocument } from '../../lib/documents-api';
 import { useAuth } from '../../lib/auth-context';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { EditRequestCard, EditRequestDialog } from './EditRequests';
@@ -68,6 +68,7 @@ export function DocumentDetailDrawer({
   const [agreed, setAgreed] = useState('');
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [unmergeOpen, setUnmergeOpen] = useState(false);
   const [editRequests, setEditRequests] = useState<EditRequest[]>([]);
   const [deliveryNoteOpen, setDeliveryNoteOpen] = useState(false);
   const mobile = useMediaQuery('(max-width: 767px)');
@@ -106,6 +107,7 @@ export function DocumentDetailDrawer({
     setFulfilmentOpen(false);
     setEditOpen(false);
     setDeleteOpen(false);
+    setUnmergeOpen(false);
     setDeliveryNoteOpen(false);
     setCash('');
     setMpesa('');
@@ -115,7 +117,9 @@ export function DocumentDetailDrawer({
 
   if (!documentId) return null;
   const agreedAmount = toNumber(agreed);
-  const settleTotal = doc && agreedAmount !== null && agreedAmount > 0 && agreedAmount < doc.total ? agreedAmount : (doc?.total ?? 0);
+  // An agreed final amount only applies to a plain invoice; a merged invoice, and the invoices inside one, settle at their totals.
+  const canAgree = !!doc && doc.status === 'INVOICED' && !doc.mergedIntoId;
+  const settleTotal = doc && canAgree && agreedAmount !== null && agreedAmount > 0 && agreedAmount < doc.total ? agreedAmount : (doc?.total ?? 0);
   const settleDiscount = doc ? doc.total - settleTotal : 0;
   const paid = doc ? paidOn(doc) : 0;
   const owing = Math.max(0, settleTotal - paid);
@@ -193,7 +197,13 @@ export function DocumentDetailDrawer({
     }
   }
 
-  const status = doc ? (isPartPaid(doc) ? PART_PAID : STATUS_LABEL[doc.status]) : null;
+  const status = doc
+    ? doc.status === 'MERGED'
+      ? { ...(paymentState(doc) === 'PAID' ? STATUS_LABEL.PAID : PART_PAID), label: `Merged · ${paymentState(doc) === 'PAID' ? 'paid' : paymentState(doc) === 'PART' ? 'part-paid' : 'unpaid'}` }
+      : isPartPaid(doc)
+        ? PART_PAID
+        : STATUS_LABEL[doc.status]
+    : null;
   const isDeliveryNote = doc?.type === 'DELIVERY_NOTE';
   const docNumber = doc?.receiptNumber ?? doc?.invoiceNumber ?? doc?.quoteNumber ?? doc?.deliveryNoteNumber;
 
@@ -209,16 +219,17 @@ export function DocumentDetailDrawer({
         footer={
           doc && (
             <div className="flex flex-col gap-2">
-              {doc.status === 'INVOICED' && (
+              {(doc.status === 'INVOICED' || (doc.status === 'MERGED' && owing > 0)) && (
                 <div className="rounded-md border p-3" style={{ borderColor: 'var(--color-border)' }}>
                   <p className="text-xs font-medium" style={{ color: 'var(--color-ink-600)' }}>
-                    Take payment
+                    {doc.status === 'MERGED' ? 'Take payment for all the invoices' : 'Take payment'}
                   </p>
                   <p className="mt-1 text-sm data-num" style={{ color: 'var(--color-ink-900)' }}>
                     {paid > 0 ? `Paid ${money(paid)} · ` : ''}
                     <span className="font-semibold" style={{ color: 'var(--color-status-warn)' }}>Owing {money(owing)}</span>
                   </p>
                   <div className="mt-2 flex flex-col gap-2">
+                    {canAgree && (
                     <div>
                       <label htmlFor="settle-agreed" className="mb-1 block text-xs" style={{ color: 'var(--color-ink-600)' }}>
                         Agreed final amount (optional)
@@ -237,6 +248,7 @@ export function DocumentDetailDrawer({
                         </p>
                       )}
                     </div>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label htmlFor="pay-cash" className="mb-1 block text-xs" style={{ color: 'var(--color-ink-600)' }}>Cash</label>
@@ -288,7 +300,7 @@ export function DocumentDetailDrawer({
                     </button>
                   </>
                 )}
-                {doc.status === 'INVOICED' && (
+                {doc.status === 'INVOICED' && !doc.mergedIntoId && paid === 0 && (
                   <button type="button" disabled={busy} onClick={() => runAction(() => documentsApi.cancel(doc.id))} className="flex-1 rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-status-bad)' }}>
                     Cancel invoice
                   </button>
@@ -301,7 +313,12 @@ export function DocumentDetailDrawer({
                     Edit quote
                   </button>
                 )}
-                {(doc.status === 'INVOICED' || doc.status === 'PAID') && doc.type !== 'DELIVERY_NOTE' && (
+                {doc.status === 'MERGED' && (
+                  <button type="button" disabled={busy} onClick={() => setUnmergeOpen(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-status-bad)' }}>
+                    Unmerge
+                  </button>
+                )}
+                {(doc.status === 'INVOICED' || doc.status === 'PAID') && !doc.mergedIntoId && doc.type !== 'DELIVERY_NOTE' && (
                   <button type="button" disabled={busy || editRequests.some((r) => r.status === 'PENDING')} onClick={() => setEditOpen(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
                     <FilePenLine size={14} strokeWidth={2} />
                     Request edit
@@ -348,6 +365,17 @@ export function DocumentDetailDrawer({
       )}
 
       {doc && editOpen && <EditRequestDialog doc={doc} onClose={() => setEditOpen(false)} onSent={load} />}
+
+      {doc && unmergeOpen && (
+        <ConfirmDialog
+          title="Unmerge this invoice?"
+          description="The invoices go back to being separate, with every payment kept as recorded. This merged invoice is cancelled."
+          confirmLabel="Unmerge"
+          busy={busy}
+          onCancel={() => setUnmergeOpen(false)}
+          onConfirm={() => { setUnmergeOpen(false); runAction(() => documentsApi.unmerge(doc.id)); }}
+        />
+      )}
 
       {doc && deleteOpen && (
         <ConfirmDialog
@@ -494,6 +522,30 @@ export function DocumentDetailDrawer({
               <span className="data-num" style={{ color: 'var(--color-ink-900)' }}>{money(doc.total)}</span>
             </div>
           </div>
+
+          {doc.status === 'MERGED' && doc.mergedChildren && (
+            <div className="rounded-md border p-3 text-sm" style={{ borderColor: 'var(--color-border)' }}>
+              <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--color-ink-600)' }}>Invoices in this merged invoice</p>
+              <ul className="mt-2 flex flex-col gap-1">
+                {doc.mergedChildren.map((c) => {
+                  const cPaid = c.payments.reduce((sum, p) => sum + p.amount, 0);
+                  return (
+                    <li key={c.id} className="flex items-center justify-between gap-3 data-num">
+                      <span style={{ color: 'var(--color-ink-900)' }}>{c.invoiceNumber ?? 'Invoice'}</span>
+                      <span style={{ color: cPaid >= c.total ? 'var(--color-status-ok)' : 'var(--color-ink-600)' }}>
+                        {cPaid >= c.total ? 'Paid' : `${money(c.total - cPaid)} owing`} · {money(c.total)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {doc.mergedInto && (
+            <p className="rounded-md border p-3 text-sm" style={{ borderColor: 'var(--color-status-warn)', color: 'var(--color-ink-900)' }}>
+              Part of merged invoice {doc.mergedInto.invoiceNumber ?? ''}. Pay it there, or unmerge that invoice first to edit or cancel this one.
+            </p>
+          )}
 
           {doc.notes && (
             <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>

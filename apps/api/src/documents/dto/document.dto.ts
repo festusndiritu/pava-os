@@ -81,6 +81,13 @@ export class RecordPaymentDto {
   discount?: number;
 }
 
+export class MergeInvoicesDto {
+  @IsArray()
+  @ArrayMinSize(2)
+  @IsString({ each: true })
+  ids!: string[];
+}
+
 export class DocumentItemDto {
   @IsOptional()
   @IsString()

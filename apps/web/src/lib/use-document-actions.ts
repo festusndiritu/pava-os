@@ -37,7 +37,7 @@ export function useDocumentActions({
     const busy = busyId === doc.id;
     const canConvert = doc.status === 'QUOTED';
     const canDeliveryNote = doc.type !== 'DELIVERY_NOTE' && (doc.status === 'QUOTED' || doc.status === 'INVOICED' || doc.status === 'PAID');
-    const canCancel = doc.status === 'QUOTED' || doc.status === 'INVOICED';
+    const canCancel = doc.status === 'QUOTED' || (doc.status === 'INVOICED' && !doc.mergedIntoId);
     const canEdit = !!onEdit && canEditQuote(doc);
     const canDelete = doc.type === 'QUOTE' && doc.status === 'CANCELLED';
     return [

@@ -53,6 +53,9 @@ enum DocumentStatus {
   PAID
   CANCELLED
   SUSPENDED
+  // A statement that gathers several of one customer's open invoices so they can be paid once. It never
+  // counts as a sale itself: the invoices it holds stay INVOICED/PAID and are what the reports count.
+  MERGED
 }
 
 enum TransportMode {
@@ -546,6 +549,11 @@ model Document {
   // The invoice number eTIMS gave this sale when it was rung up there by hand. Printed on the receipt.
   etimsInvoiceNo String?
 
+  // Set on an invoice while it is held by a merged invoice (the MERGED document it points to).
+  mergedIntoId   String?
+  mergedInto     Document?  @relation("MergedInvoice", fields: [mergedIntoId], references: [id])
+  mergedChildren Document[] @relation("MergedInvoice")
+
   items         DocumentItem[]
   payments      DocumentPayment[]
   editRequests  DocumentEditRequest[]
@@ -558,6 +566,7 @@ model Document {
   @@index([customerId])
   @@index([status, paidAt])
   @@index([sourceDocumentId])
+  @@index([mergedIntoId])
 }
 
 // One row per payment taken against a sale, so a cash + M-Pesa sale keeps both

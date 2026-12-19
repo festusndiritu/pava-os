@@ -20,7 +20,7 @@ Rules for every patch:
 | 3 | [New-version refresh prompt](#3-new-version-refresh-prompt) | no | patch ready |
 | 4 | [Deletions](#4-deletions) | no | patch ready |
 | 5 | [Leads activity log](#5-leads-activity-log) | yes | patch ready (reworked as a relationship log) |
-| 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | part payments ready; merging next |
+| 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | patch ready (part payments, merging) |
 
 Small and self-contained items go first so each can be checked on a phone
 quickly. Invoices go last because they change money rules and the schema; they
@@ -190,4 +190,16 @@ itself (status PAID, receipt number issued) when the balance reaches zero.
 "Part-paid" is shown, not stored: status stays INVOICED so no existing query
 changes. An invoice with payments cannot be cancelled or marked paid the old
 way. The old credit/ledger code is left in place, unused by this flow, to be
-removed separately. Merging (part 2) is not built yet.
+removed separately. 
+
+**As built, part 2 (merged invoices).** A merged invoice is a `MERGED` document
+(`mergedChildren` / `mergedIntoId` link it to the invoices it holds). It never
+counts as a sale: the invoices inside stay INVOICED/PAID and are what reports
+count, so nothing is double-counted. Only unpaid or part-paid invoices of the
+same customer can be merged; stock is untouched. Its paid amount is the sum of
+its invoices' payments. Paying it allocates the money oldest-first as ordinary
+payments on each invoice (each closes itself with its receipt when settled);
+paying one of the invoices directly lowers the merged balance. The invoices are
+locked (no cancel, edit request, return or discount) until *Unmerge*, which
+releases them with payments kept and cancels the merged document. Selecting
+invoices on the Invoices screen offers *Merge selected*.
