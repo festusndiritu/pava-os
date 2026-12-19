@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../lib/auth-context';
 import { ThemeProvider } from '../lib/theme-context';
 import { ToastViewport } from '../components/ui/Toast';
+import { UpdatePrompt } from '../components/shell/UpdatePrompt';
 import { clearStaleOverlayEntry } from '../lib/use-overlay-history';
 
 // Registered on every load (not only when push is turned on) so the app can open with no internet.
@@ -36,6 +37,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AuthProvider>
           {children}
           <ToastViewport />
+          <UpdatePrompt />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

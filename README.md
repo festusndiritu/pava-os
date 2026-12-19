@@ -406,6 +406,21 @@ stale entry, which is cleared when the app starts. A link inside a sheet, or a
 that navigates from an overlay calls `noteNavigation()` first (plain links are
 detected automatically); the entry the sheet leaves behind is skipped on Back.
 
+## New-version prompt
+
+Each web image is built with `NEXT_PUBLIC_BUILD_ID` set to the commit (the
+`web-image.yml` build argument; a local build is `dev` and never prompts). The
+server answers `GET /version.json` with that id and never caches it
+(`app/version.json/route.ts`, plus a no-store header in `next.config.ts`).
+`components/shell/UpdatePrompt.tsx` compares it with the id the tab was built
+with when the tab gains focus, the device comes back online, and every five
+minutes (not while hidden or offline). On a mismatch it shows a *New version
+available* card with **Refresh** and **Later**. It never reloads on its own and
+stays hidden while a till cart exists or sales are waiting in the outbox
+(`saleInProgress` in `lib/update-check.ts`), so the person chooses the moment.
+A new place that keeps work-in-progress only in memory should be added to that
+check.
+
 ## Performance notes
 
 - POS product browsing, search and categories use TanStack Query. Anything that
@@ -437,7 +452,6 @@ detected automatically); the entry the sheet leaves behind is skipped on Back.
 - Leads keep one `notes` string that each edit overwrites. Planned as item 5.
 - Contacts have no archived view, restore or permanent delete on screen (the API
   has them), and leads have no permanent delete. Planned as item 4.
-- Open tabs keep running the old build after a deploy. Planned as item 3.
 
 ## Roadmap
 

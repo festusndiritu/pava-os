@@ -14,6 +14,9 @@ WORKDIR /app/apps/web
 # (The Google fonts in layout.tsx are also downloaded during this step, so the build needs internet.)
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+# The commit this image is built from. Open tabs compare it to /version.json to offer a refresh after a deploy.
+ARG NEXT_PUBLIC_BUILD_ID=dev
+ENV NEXT_PUBLIC_BUILD_ID=$NEXT_PUBLIC_BUILD_ID
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN bun run build
 
