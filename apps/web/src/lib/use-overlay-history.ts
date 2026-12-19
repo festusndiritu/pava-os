@@ -19,9 +19,27 @@ const entries: Entry[] = [];
 // mistaken for the person pressing Back.
 let ownPops = 0;
 let listening = false;
+// A link tapped inside a sheet starts the page change and closes the sheet at the same moment, before the router
+// has written its own history entry. Stepping back then would undo the navigation, so for a short while after a
+// navigation starts, closing leaves the entry where it is (see the popstate handler for how it is skipped later).
+let navigatingUntil = 0;
 
 function hasMarker(): boolean {
   return !!(window.history.state && window.history.state[MARKER]);
+}
+
+/** Call just before navigating from inside an overlay in code (`router.push`). Same-page links are detected on their own. */
+export function noteNavigation() {
+  navigatingUntil = Date.now() + 2000;
+}
+
+function onLinkClick(e: MouseEvent) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+  if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+  if (a.origin !== window.location.origin) return;
+  if (a.pathname === window.location.pathname && a.search === window.location.search) return;
+  noteNavigation();
 }
 
 function onPopState() {
@@ -30,7 +48,15 @@ function onPopState() {
     return;
   }
   const top = entries[entries.length - 1];
-  if (!top) return;
+  if (!top) {
+    // Back has landed on an entry a closed overlay left behind (a navigation prevented it being removed).
+    // There is nothing to close, so keep going rather than make the person press Back twice.
+    if (hasMarker()) {
+      ownPops++;
+      window.history.back();
+    }
+    return;
+  }
   // Back has used up the top overlay's entry. Put one back so the overlay still has it while it decides: a form
   // with unsaved changes asks first, and if the person stays, nothing has changed. When the overlay does close,
   // its cleanup removes this entry.
@@ -42,6 +68,7 @@ function onPopState() {
 export function registerOverlayEntry(close: () => void): () => void {
   if (!listening) {
     window.addEventListener('popstate', onPopState);
+    document.addEventListener('click', onLinkClick, true);
     listening = true;
   }
   const entry: Entry = { id: Symbol('overlay'), close };
@@ -51,11 +78,16 @@ export function registerOverlayEntry(close: () => void): () => void {
   return () => {
     const at = entries.indexOf(entry);
     if (at !== -1) entries.splice(at, 1);
-    // Remove the entry this overlay pushed, but only if it is still the current one. If the page has since
-    // navigated elsewhere (a link inside a menu sheet), going back now would undo that navigation.
+    // Remove the entry this overlay pushed, but only if it is still the current one and no navigation is on its
+    // way. If the page has navigated elsewhere, or is about to (a link inside a menu sheet), going back now would
+    // undo that navigation.
     if (hasMarker()) {
-      ownPops++;
-      window.history.back();
+      if (Date.now() >= navigatingUntil) {
+        ownPops++;
+        window.history.back();
+      } else {
+        navigatingUntil = 0; // used up: it covered this one close
+      }
     }
   };
 }

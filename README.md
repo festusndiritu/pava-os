@@ -401,7 +401,10 @@ still asks first), and closing any other way removes the entry. The phone
 action-menu and select sheets and the POS cart sheet use `useOverlayHistory`
 directly. A new full-screen sheet that is not built on `Modal` or `Drawer` must
 call it too, or Back will leave the page. A reload with a sheet open leaves one
-stale entry, which is cleared when the app starts.
+stale entry, which is cleared when the app starts. A link inside a sheet, or a
+`router.push` from one, would otherwise be undone by the sheet closing, so code
+that navigates from an overlay calls `noteNavigation()` first (plain links are
+detected automatically); the entry the sheet leaves behind is skipped on Back.
 
 ## Performance notes
 

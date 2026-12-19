@@ -11,6 +11,7 @@ import { customersApi, type Customer } from '../../lib/customers-api';
 import { documentsApi, type SaleDocument } from '../../lib/documents-api';
 import { leadsApi, type Lead } from '../../lib/leads-api';
 import { money } from '../../lib/format';
+import { noteNavigation } from '../../lib/use-overlay-history';
 
 interface Row {
   id: string;
@@ -129,6 +130,7 @@ export function GlobalSearch({ onClose }: { onClose: () => void }) {
   const hasQuery = debounced.trim().length > 0;
 
   function go(row: Row) {
+    noteNavigation();
     router.push(row.href);
     onClose();
   }
