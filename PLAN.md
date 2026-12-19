@@ -18,7 +18,7 @@ Rules for every patch:
 | 1 | [Login PIN pad](#1-login-pin-pad) | no | patch ready |
 | 2 | [Mobile back navigation](#2-mobile-back-navigation) | no | patch ready |
 | 3 | [New-version refresh prompt](#3-new-version-refresh-prompt) | no | patch ready |
-| 4 | [Deletions](#4-deletions) | no | planned |
+| 4 | [Deletions](#4-deletions) | no | patch ready |
 | 5 | [Leads activity log](#5-leads-activity-log) | yes | planned |
 | 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | planned |
 

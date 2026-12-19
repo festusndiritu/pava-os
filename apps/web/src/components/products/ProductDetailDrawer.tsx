@@ -11,6 +11,7 @@ import { toast } from '../ui/Toast';
 import { useAuth } from '../../lib/auth-context';
 import { availability, useLowStockThreshold } from '../../lib/stock';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { PermanentDeleteDialog } from '../ui/PermanentDeleteDialog';
 import { fmtNumber, money } from '../../lib/format';
 
 function fmtDate(iso: string) {
@@ -123,7 +124,6 @@ export function ProductDetailDrawer({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [confirmHardDelete, setConfirmHardDelete] = useState(false);
-  const [deletingForever, setDeletingForever] = useState(false);
   const { canViewCost, hasPermission, user } = useAuth();
   const showCost = canViewCost();
   const isAdmin = user?.role === 'ADMIN';
@@ -205,23 +205,6 @@ export function ProductDetailDrawer({
     }
   }
 
-  async function hardDelete() {
-    if (!product) return;
-    setDeletingForever(true);
-    try {
-      await productsApi.hardDelete(product.id);
-      setConfirmHardDelete(false);
-      toast.success('Product deleted');
-      onChanged();
-      onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't delete product");
-      setConfirmHardDelete(false);
-    } finally {
-      setDeletingForever(false);
-    }
-  }
-
   if (!productId) return null;
 
   const gauge = product ? thicknessLabel(product.shape, product.thicknessMm) : null;
@@ -289,7 +272,6 @@ export function ProductDetailDrawer({
                 <button
                   type="button"
                   onClick={() => setConfirmHardDelete(true)}
-                  disabled={deletingForever}
                   className="min-h-11 rounded-md border px-4 text-sm font-medium disabled:opacity-60"
                   style={{ borderColor: 'var(--color-status-bad)', color: 'var(--color-status-bad)' }}
                 >
@@ -517,13 +499,18 @@ export function ProductDetailDrawer({
       )}
 
       {confirmHardDelete && product && (
-        <ConfirmDialog
-          title="Delete this product forever?"
-          description={`${product.displayName ?? product.name} will be permanently removed. This cannot be undone. It only succeeds if the product has no sales, stock, or price history; if it does, delete will be refused and you’ll see why.`}
-          confirmLabel="Delete permanently"
-          busy={deletingForever}
-          onCancel={() => setConfirmHardDelete(false)}
-          onConfirm={hardDelete}
+        <PermanentDeleteDialog
+          kind="product"
+          name={product.displayName ?? product.name}
+          lost="The product and its record are removed for good."
+          onDelete={() => productsApi.hardDelete(product.id)}
+          onClose={() => setConfirmHardDelete(false)}
+          onDeleted={() => {
+            setConfirmHardDelete(false);
+            toast.success('Product deleted');
+            onChanged();
+            onClose();
+          }}
         />
       )}
     </>

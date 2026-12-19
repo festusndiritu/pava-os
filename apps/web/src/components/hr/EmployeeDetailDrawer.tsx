@@ -5,6 +5,11 @@ import { Drawer } from '../ui/Drawer';
 import { Avatar } from '../Avatar';
 import { hrApi, type Employee, type AdvanceStatus } from '../../lib/hr-api';
 import { money } from '../../lib/format';
+import { ApiError } from '../../lib/api';
+import { useAuth } from '../../lib/auth-context';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { PermanentDeleteDialog } from '../ui/PermanentDeleteDialog';
+import { toast } from '../ui/Toast';
 
 function fmtDate(iso: string) {
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
@@ -21,11 +26,19 @@ export function EmployeeDetailDrawer({
   employeeId,
   onClose,
   onEdit,
+  onChanged,
 }: {
   employeeId: string | null;
   onClose: () => void;
   onEdit: (e: Employee) => void;
+  /** The list behind the drawer needs reloading (status changed, or the employee was deleted). */
+  onChanged: () => void;
 }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+  const [confirmTerminate, setConfirmTerminate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -38,9 +51,28 @@ export function EmployeeDetailDrawer({
     });
   }, [employeeId]);
 
+  // An employee has no archive flag of their own: Terminated is the archived state, Active the restored one.
+  async function setEmploymentStatus(next: 'ACTIVE' | 'TERMINATED') {
+    if (!employee) return;
+    setChanging(true);
+    try {
+      await hrApi.update(employee.id, { employmentStatus: next });
+      // Re-read rather than use the update's reply: the drawer also shows advances, which only a full read carries.
+      setEmployee(await hrApi.get(employee.id));
+      toast.success(next === 'TERMINATED' ? `${employee.displayName} terminated` : `${employee.displayName} reinstated`);
+      onChanged();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't change employment status");
+    } finally {
+      setChanging(false);
+      setConfirmTerminate(false);
+    }
+  }
+
   if (!employeeId) return null;
 
   return (
+    <>
     <Drawer
       open
       onClose={onClose}
@@ -48,9 +80,25 @@ export function EmployeeDetailDrawer({
       subtitle={employee?.jobTitle ?? undefined}
       footer={
         employee && (
-          <button type="button" onClick={() => onEdit(employee)} className="w-full rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-            Edit
-          </button>
+          <div className="flex flex-col gap-2">
+            <button type="button" onClick={() => onEdit(employee)} className="w-full rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+              Edit
+            </button>
+            <button
+              type="button"
+              disabled={changing}
+              onClick={() => (employee.employmentStatus === 'TERMINATED' ? setEmploymentStatus('ACTIVE') : setConfirmTerminate(true))}
+              className="w-full rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-60"
+              style={{ borderColor: 'var(--color-border)', color: employee.employmentStatus === 'TERMINATED' ? 'var(--color-accent)' : 'var(--color-status-bad)' }}
+            >
+              {changing ? 'Working…' : employee.employmentStatus === 'TERMINATED' ? 'Reinstate employee' : 'Terminate employee'}
+            </button>
+            {isAdmin && employee.employmentStatus === 'TERMINATED' && (
+              <button type="button" onClick={() => setConfirmDelete(true)} className="w-full rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-status-bad)', color: 'var(--color-status-bad)' }}>
+                Delete permanently
+              </button>
+            )}
+          </div>
         )
       }
     >
@@ -138,5 +186,33 @@ export function EmployeeDetailDrawer({
         </div>
       )}
     </Drawer>
+
+    {confirmTerminate && employee && (
+      <ConfirmDialog
+        title="Terminate this employee?"
+        description={`${employee.displayName} is marked Terminated and stays in the list under that status. Their advance and payroll history is unaffected, and you can reinstate them later.`}
+        confirmLabel="Terminate"
+        busy={changing}
+        onCancel={() => setConfirmTerminate(false)}
+        onConfirm={() => setEmploymentStatus('TERMINATED')}
+      />
+    )}
+
+    {confirmDelete && employee && (
+      <PermanentDeleteDialog
+        kind="employee"
+        name={employee.displayName}
+        lost="Their profile is removed for good."
+        onDelete={() => hrApi.hardDelete(employee.id)}
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => {
+          toast.success('Employee deleted');
+          setConfirmDelete(false);
+          onChanged();
+          onClose();
+        }}
+      />
+    )}
+    </>
   );
 }

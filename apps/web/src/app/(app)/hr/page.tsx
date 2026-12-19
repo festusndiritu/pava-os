@@ -204,6 +204,7 @@ export default function HrPage() {
       <EmployeeDetailDrawer
         employeeId={detailId}
         onClose={() => setDetailId(null)}
+        onChanged={load}
         onEdit={(e) => {
           setDetailId(null);
           setEditing(e);

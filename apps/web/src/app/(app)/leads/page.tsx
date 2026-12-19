@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, Download, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, Target, UserPlus, X } from 'lucide-react';
+import { Archive, Download, MapPin, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, Target, Trash2, UserPlus, X } from 'lucide-react';
 import { leadsApi, type Lead } from '../../../lib/leads-api';
 import { LeadFormDrawer } from '../../../components/leads/LeadFormDrawer';
 import { ApiError } from '../../../lib/api';
@@ -15,6 +15,8 @@ import { waHref } from '../../../lib/phone';
 import { onWhatsAppLinkClick } from '../../../lib/whatsapp';
 import { toast } from '../../../components/ui/Toast';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { PermanentDeleteDialog } from '../../../components/ui/PermanentDeleteDialog';
+import { useAuth } from '../../../lib/auth-context';
 
 /** This used to be an 8-stage Kanban board. */
 
@@ -45,6 +47,8 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 export default function LeadsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [archived, setArchived] = useState<Lead[] | null>(null);
   const [tab, setTab] = useState<Tab>('open');
@@ -53,6 +57,7 @@ export default function LeadsPage() {
   const [editing, setEditing] = useState<Lead | null>(null);
   const [bulkConfirm, setBulkConfirm] = useState<'archive' | 'restore' | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [deleting, setDeleting] = useState<Lead | null>(null);
 
   async function load() {
     setLeads(await leadsApi.list('active'));
@@ -91,15 +96,23 @@ export default function LeadsPage() {
   }
 
   async function archiveLead(lead: Lead) {
-    await leadsApi.archive(lead.id);
-    setArchived(null);
-    load();
+    try {
+      await leadsApi.archive(lead.id);
+      setArchived(null);
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't archive lead");
+    }
   }
 
   async function restoreLead(lead: Lead) {
-    await leadsApi.restore(lead.id);
-    setArchived(null);
-    load();
+    try {
+      await leadsApi.restore(lead.id);
+      setArchived(null);
+      load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't restore lead");
+    }
   }
 
   const q = search.trim().toLowerCase();
@@ -228,6 +241,8 @@ export default function LeadsPage() {
     lead.stage === 'WON' && !lead.convertedCustomerId && { label: 'Convert to customer', icon: UserPlus, tone: 'accent', onClick: () => convert(lead) },
     { label: 'Edit lead', icon: Pencil, onClick: () => openEdit(lead) },
     tab === 'archived' ? { label: 'Restore', icon: RotateCcw, tone: 'accent', separatorBefore: true, onClick: () => restoreLead(lead) } : { label: 'Archive', icon: Archive, tone: 'danger', separatorBefore: true, onClick: () => archiveLead(lead) },
+    // Only an admin, and only from the Archived tab. The server refuses a lead that was converted to a customer.
+    tab === 'archived' && isAdmin && { label: 'Delete permanently', icon: Trash2, tone: 'danger', onClick: () => setDeleting(lead) },
   ];
 
   const renderCard = (lead: Lead) => {
@@ -365,6 +380,22 @@ export default function LeadsPage() {
       </div>
 
       <LeadFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={() => { load(); setArchived(null); }} lead={editing} />
+
+      {deleting && (
+        <PermanentDeleteDialog
+          kind="lead"
+          name={deleting.name}
+          lost="The lead and its notes are removed for good."
+          onDelete={() => leadsApi.hardDelete(deleting.id)}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            toast.success('Lead deleted');
+            setDeleting(null);
+            setArchived(null);
+            load();
+          }}
+        />
+      )}
 
       {bulkConfirm && (
         <ConfirmDialog

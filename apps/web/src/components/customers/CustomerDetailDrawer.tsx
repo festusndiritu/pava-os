@@ -5,6 +5,7 @@ import { Drawer } from '../ui/Drawer';
 import { customersApi, type Customer, type CustomerLedgerEntry } from '../../lib/customers-api';
 import { ApiError } from '../../lib/api';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { PermanentDeleteDialog } from '../ui/PermanentDeleteDialog';
 import { useAuth } from '../../lib/auth-context';
 import { NumericInput, Select, toNumber } from '../ui/inputs';
 import { Modal } from '../ui/Modal';
@@ -45,7 +46,6 @@ export function CustomerDetailDrawer({
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [confirmHardDelete, setConfirmHardDelete] = useState(false);
-  const [deletingForever, setDeletingForever] = useState(false);
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
 
@@ -93,22 +93,6 @@ export function CustomerDetailDrawer({
     }
   }
 
-  async function hardDelete() {
-    if (!customer) return;
-    setDeletingForever(true);
-    try {
-      await customersApi.hardDelete(customer.id);
-      setConfirmHardDelete(false);
-      onChanged();
-      onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't delete customer");
-      setConfirmHardDelete(false);
-    } finally {
-      setDeletingForever(false);
-    }
-  }
-
   if (!customerId) return null;
 
   const overLimit = customer?.isCredit && customer.creditLimit != null && customer.creditBalance > customer.creditLimit;
@@ -151,7 +135,6 @@ export function CustomerDetailDrawer({
                 <button
                   type="button"
                   onClick={() => setConfirmHardDelete(true)}
-                  disabled={deletingForever}
                   className="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-60"
                   style={{ borderColor: 'var(--color-status-bad)', color: 'var(--color-status-bad)' }}
                 >
@@ -285,13 +268,17 @@ export function CustomerDetailDrawer({
       )}
 
       {confirmHardDelete && customer && (
-        <ConfirmDialog
-          title="Delete this customer forever?"
-          description={`${customer.businessName || customer.name} will be permanently removed — this cannot be undone. It only succeeds if the customer has no sales, ledger, or lead history; if it does, delete will be refused and you'll see why.`}
-          confirmLabel="Delete permanently"
-          busy={deletingForever}
-          onCancel={() => setConfirmHardDelete(false)}
-          onConfirm={hardDelete}
+        <PermanentDeleteDialog
+          kind="customer"
+          name={customer.businessName || customer.name}
+          lost="Their record is removed for good."
+          onDelete={() => customersApi.hardDelete(customer.id)}
+          onClose={() => setConfirmHardDelete(false)}
+          onDeleted={() => {
+            setConfirmHardDelete(false);
+            onChanged();
+            onClose();
+          }}
         />
       )}
     </>

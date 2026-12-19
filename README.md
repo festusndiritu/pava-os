@@ -421,6 +421,23 @@ stays hidden while a till cart exists or sales are waiting in the outbox
 A new place that keeps work-in-progress only in memory should be added to that
 check.
 
+## Archive, restore and delete
+
+Every record type with an API delete has the same three steps on screen:
+archive, restore, and an admin-only **Delete permanently** that only appears on
+an archived record. Permanent delete always goes through
+`components/ui/PermanentDeleteDialog.tsx`, which says what is lost and, when the
+server refuses (the record has sales, ledger, payroll or conversion history),
+shows that reason inside the dialog and leaves the record archived. Do not
+build a screen-specific confirm for it.
+
+- Customers, products: the detail drawer.
+- Leads: the Archived tab (row menu); contacts: the Active/Archived switch (row
+  menu), both with bulk archive and restore.
+- Employees have no archive flag: **Terminated** is the archived state,
+  *Terminate* and *Reinstate* are archive and restore, and permanent delete
+  needs Terminated plus no advance or payroll history.
+
 ## Performance notes
 
 - POS product browsing, search and categories use TanStack Query. Anything that
@@ -450,8 +467,6 @@ check.
 - Invoices are paid in full or not at all, and separate invoices cannot be
   settled together. Planned as item 6.
 - Leads keep one `notes` string that each edit overwrites. Planned as item 5.
-- Contacts have no archived view, restore or permanent delete on screen (the API
-  has them), and leads have no permanent delete. Planned as item 4.
 
 ## Roadmap
 

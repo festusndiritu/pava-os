@@ -40,10 +40,13 @@ function query(params: Record<string, string | undefined>) {
   return s ? `?${s}` : '';
 }
 
+/** The list shows active contacts unless asked for the archived ones. */
+export type ContactStatus = 'active' | 'archived';
+
 export const contactsApi = {
-  list: (search?: string, roleId?: string) => api.get<Contact[]>(`/contacts${query({ search, roleId })}`),
-  listPage: (search: string | undefined, roleId: string | undefined, page: { offset: number; limit: number }, sort?: string) =>
-    api.getPage<Contact>(`/contacts${query({ search, roleId, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
+  list: (search?: string, roleId?: string, status?: ContactStatus) => api.get<Contact[]>(`/contacts${query({ search, roleId, status })}`),
+  listPage: (search: string | undefined, roleId: string | undefined, page: { offset: number; limit: number }, sort?: string, status?: ContactStatus) =>
+    api.getPage<Contact>(`/contacts${query({ search, roleId, status, sort, limit: String(page.limit), offset: page.offset ? String(page.offset) : undefined })}`),
   get: (id: string) => api.get<Contact>(`/contacts/${id}`),
   create: (data: ContactInput) => api.post<Contact>('/contacts', data),
   update: (id: string, data: Clearable<ContactInput>) => api.patch<Contact>(`/contacts/${id}`, data),
