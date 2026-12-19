@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, FileBarChart, Undo2 } from 'lucide-react';
 import { useAuth } from '../../../lib/auth-context';
-import { documentsApi, type SaleDocument } from '../../../lib/documents-api';
+import { documentsApi, paidOn, type SaleDocument } from '../../../lib/documents-api';
 import { reportsApi, type ReturnRow } from '../../../lib/analytics-api';
 import { RangeBar, useDateRange } from '../../../components/insights/RangeBar';
 import { StatCard } from '../../../components/dashboard/DashboardPrimitives';
@@ -67,8 +67,8 @@ export default function ReportsPage() {
   }, [range.from, range.to]);
 
   const settled = useMemo(() => (docs ?? []).filter((d) => SETTLED.includes(d.status)), [docs]);
-  const settledTotal = settled.reduce((sum, d) => sum + d.total, 0);
-  const unpaidTotal = settled.filter((d) => d.status === 'INVOICED').reduce((sum, d) => sum + d.total, 0);
+  const settledTotal = settled.reduce((sum, d) => sum + d.total - paidOn(d), 0);
+  const unpaidTotal = settled.filter((d) => d.status === 'INVOICED').reduce((sum, d) => sum + d.total - paidOn(d), 0);
   const returnsTotal = (returns ?? []).reduce((sum, r) => sum + r.total, 0);
 
   const salesTable = useClientTable<SaleDocument>({

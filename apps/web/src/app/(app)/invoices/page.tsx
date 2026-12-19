@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Download, FilePenLine, Receipt } from 'lucide-react';
-import { documentsApi, type DocumentListParams, type SaleDocument } from '../../../lib/documents-api';
+import { documentsApi, isPartPaid, type DocumentListParams, type SaleDocument } from '../../../lib/documents-api';
 import { EditRequestsDialog } from '../../../components/documents/EditRequests';
 import { useAuth } from '../../../lib/auth-context';
 import { DocumentDetailDrawer } from '../../../components/documents/DocumentDetailDrawer';
@@ -26,8 +26,10 @@ const STATUS_BADGE: Record<string, { label: string; bg: string; fg: string }> = 
 const customerOf = (d: SaleDocument) => d.customer?.businessName || d.customer?.name || d.customerName || 'Walk-in';
 const numberOf = (d: SaleDocument) => d.receiptNumber ?? d.invoiceNumber ?? null;
 
+const PART_PAID = { label: 'Part-paid', bg: 'var(--color-status-warnSoft)', fg: 'var(--color-status-warn)' };
+
 function StatusPill({ doc }: { doc: SaleDocument }) {
-  const badge = STATUS_BADGE[doc.status] ?? STATUS_BADGE.INVOICED;
+  const badge = isPartPaid(doc) ? PART_PAID : (STATUS_BADGE[doc.status] ?? STATUS_BADGE.INVOICED);
   return (
     <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: badge.bg, color: badge.fg }}>
       {badge.label}

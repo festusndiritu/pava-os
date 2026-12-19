@@ -3,10 +3,9 @@
 import { useEffect, useState } from 'react';
 import { FilePenLine, Pencil, Receipt, Share2, Trash2, Truck } from 'lucide-react';
 import { Drawer } from '../ui/Drawer';
-import { canEditQuote, documentsApi, type EditRequest, type SaleDocument } from '../../lib/documents-api';
+import { canEditQuote, documentsApi, isPartPaid, paidOn, type EditRequest, type SaleDocument } from '../../lib/documents-api';
 import { useAuth } from '../../lib/auth-context';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { PaymentPanel, emptyPayment, resolvePayment, type PaymentDraft } from '../pos/PaymentPanel';
 import { EditRequestCard, EditRequestDialog } from './EditRequests';
 import { settingsApi, type BusinessSettings } from '../../lib/settings-api';
 import { buildDocumentViewModel } from '../../lib/document-view-model';
@@ -31,6 +30,8 @@ function fmtDate(iso: string | null) {
   if (!iso) return '—';
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 }
+
+const PART_PAID = { label: 'Part-paid', bg: 'var(--color-status-warnSoft)', fg: 'var(--color-status-warn)' };
 
 const STATUS_LABEL: Record<string, { label: string; bg: string; fg: string }> = {
   DRAFT: { label: 'Draft', bg: 'var(--color-bg)', fg: 'var(--color-ink-600)' },
@@ -60,7 +61,9 @@ export function DocumentDetailDrawer({
   const [sharing, setSharing] = useState(false);
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
-  const [payment, setPayment] = useState<PaymentDraft>(emptyPayment);
+  // What was received now, by method, towards the balance.
+  const [cash, setCash] = useState('');
+  const [mpesa, setMpesa] = useState('');
   // What the customer actually settles for, when it is less than the invoice total.
   const [agreed, setAgreed] = useState('');
   const [editOpen, setEditOpen] = useState(false);
@@ -104,7 +107,8 @@ export function DocumentDetailDrawer({
     setEditOpen(false);
     setDeleteOpen(false);
     setDeliveryNoteOpen(false);
-    setPayment(emptyPayment);
+    setCash('');
+    setMpesa('');
     setAgreed('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentId]);
@@ -113,12 +117,21 @@ export function DocumentDetailDrawer({
   const agreedAmount = toNumber(agreed);
   const settleTotal = doc && agreedAmount !== null && agreedAmount > 0 && agreedAmount < doc.total ? agreedAmount : (doc?.total ?? 0);
   const settleDiscount = doc ? doc.total - settleTotal : 0;
-  const settling = resolvePayment(payment, settleTotal, !!doc?.customerId);
+  const paid = doc ? paidOn(doc) : 0;
+  const owing = Math.max(0, settleTotal - paid);
+  const cashAmount = toNumber(cash) ?? 0;
+  const mpesaAmount = toNumber(mpesa) ?? 0;
+  const received = cashAmount + mpesaAmount;
+  const payProblem = received <= 0 ? 'Enter the amount received' : received > owing ? `That is more than the ${money(owing)} owing` : null;
+  const finishes = received > 0 && received === owing;
 
   async function runAction(fn: () => Promise<SaleDocument>) {
     setBusy(true);
     try {
       await fn();
+      setCash('');
+      setMpesa('');
+      setAgreed('');
       await load();
       onChanged();
     } catch (err) {
@@ -180,7 +193,7 @@ export function DocumentDetailDrawer({
     }
   }
 
-  const status = doc ? STATUS_LABEL[doc.status] : null;
+  const status = doc ? (isPartPaid(doc) ? PART_PAID : STATUS_LABEL[doc.status]) : null;
   const isDeliveryNote = doc?.type === 'DELIVERY_NOTE';
   const docNumber = doc?.receiptNumber ?? doc?.invoiceNumber ?? doc?.quoteNumber ?? doc?.deliveryNoteNumber;
 
@@ -199,12 +212,16 @@ export function DocumentDetailDrawer({
               {doc.status === 'INVOICED' && (
                 <div className="rounded-md border p-3" style={{ borderColor: 'var(--color-border)' }}>
                   <p className="text-xs font-medium" style={{ color: 'var(--color-ink-600)' }}>
-                    Settle this invoice
+                    Take payment
+                  </p>
+                  <p className="mt-1 text-sm data-num" style={{ color: 'var(--color-ink-900)' }}>
+                    {paid > 0 ? `Paid ${money(paid)} · ` : ''}
+                    <span className="font-semibold" style={{ color: 'var(--color-status-warn)' }}>Owing {money(owing)}</span>
                   </p>
                   <div className="mt-2 flex flex-col gap-2">
                     <div>
                       <label htmlFor="settle-agreed" className="mb-1 block text-xs" style={{ color: 'var(--color-ink-600)' }}>
-                        Agreed amount
+                        Agreed final amount (optional)
                       </label>
                       <NumericInput
                         id="settle-agreed"
@@ -220,15 +237,41 @@ export function DocumentDetailDrawer({
                         </p>
                       )}
                     </div>
-                    <PaymentPanel draft={payment} onChange={setPayment} total={settleTotal} hasCustomer={!!doc.customerId} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="pay-cash" className="mb-1 block text-xs" style={{ color: 'var(--color-ink-600)' }}>Cash</label>
+                        <NumericInput id="pay-cash" value={cash} onChange={setCash} className="data-num min-h-10 pointer-coarse:min-h-11 w-full rounded-md border px-3 text-sm" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }} />
+                      </div>
+                      <div>
+                        <label htmlFor="pay-mpesa" className="mb-1 block text-xs" style={{ color: 'var(--color-ink-600)' }}>M-Pesa</label>
+                        <NumericInput id="pay-mpesa" value={mpesa} onChange={setMpesa} className="data-num min-h-10 pointer-coarse:min-h-11 w-full rounded-md border px-3 text-sm" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }} />
+                      </div>
+                    </div>
+                    {owing > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" onClick={() => { setCash(String(owing)); setMpesa(''); }} className="min-h-9 pointer-coarse:min-h-11 rounded-md border px-2.5 text-xs font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+                          Full balance in cash
+                        </button>
+                        <button type="button" onClick={() => { setMpesa(String(owing)); setCash(''); }} className="min-h-9 pointer-coarse:min-h-11 rounded-md border px-2.5 text-xs font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+                          Full balance on M-Pesa
+                        </button>
+                      </div>
+                    )}
                     <button
                       type="button"
-                      disabled={busy || !!settling.problem}
-                      onClick={() => runAction(() => documentsApi.markPaid(doc.id, { paymentMethod: settling.method, payments: settling.tenders, changeAction: settling.changeAction, leaveBalance: settling.balanceLeft > 0 || undefined, discount: settleDiscount > 0 ? doc.discount + settleDiscount : undefined }))}
+                      disabled={busy || !!payProblem}
+                      onClick={() =>
+                        runAction(() =>
+                          documentsApi.recordPayment(doc.id, {
+                            payments: [...(cashAmount > 0 ? [{ method: 'CASH' as const, amount: cashAmount }] : []), ...(mpesaAmount > 0 ? [{ method: 'MPESA' as const, amount: mpesaAmount }] : [])],
+                            discount: settleDiscount > 0 ? doc.discount + settleDiscount : undefined,
+                          }),
+                        )
+                      }
                       className="min-h-10 pointer-coarse:min-h-11 rounded-md px-3 text-sm font-semibold text-on-accent disabled:opacity-60"
                       style={{ backgroundColor: 'var(--color-accent)' }}
                     >
-                      {settling.problem ?? `Mark paid · ${money(settleTotal)}`}
+                      {payProblem ?? (finishes ? `Take final payment · ${money(received)}` : `Record payment · ${money(received)}`)}
                     </button>
                   </div>
                 </div>
@@ -466,7 +509,15 @@ export function DocumentDetailDrawer({
             )}
             {doc.invoicedAt && <p>Invoiced: {fmtDate(doc.invoicedAt)}</p>}
             {doc.paidAt && <p>Paid: {fmtDate(doc.paidAt)}</p>}
-            {doc.payments && doc.payments.length > 1 && (
+            {doc.status === 'INVOICED' && doc.payments && doc.payments.length > 0 && (
+              <div className="flex flex-col gap-0.5">
+                <p className="font-medium" style={{ color: 'var(--color-ink-900)' }}>Payments so far</p>
+                {doc.payments.map((p) => (
+                  <p key={p.id}>{p.createdAt ? `${fmtDate(p.createdAt)} · ` : ''}{p.method === 'MPESA' ? 'M-Pesa' : 'Cash'} {money(p.amount)}</p>
+                ))}
+              </div>
+            )}
+            {doc.status === 'PAID' && doc.payments && doc.payments.length > 1 && (
               <p>Paid with: {doc.payments.map((p) => `${p.method === 'MPESA' ? 'M-Pesa' : p.method === 'STORE_CREDIT' ? 'Store credit' : 'Cash'} ${money(p.amount)}`).join(' + ')}</p>
             )}
             {!!doc.changeGiven && <p>Change given: {money(doc.changeGiven)}</p>}

@@ -43,7 +43,7 @@ export interface SaleDocument {
   transportAmount: number;
   roundingAdjustment: number;
   paymentMethod: string | null;
-  payments?: { id: string; method: string; amount: number }[];
+  payments?: { id: string; method: string; amount: number; createdAt?: string }[];
   changeGiven?: number;
   changeToCredit?: number;
   creditApplied?: number;
@@ -166,6 +166,8 @@ export const documentsApi = {
   update: (id: string, data: CreateDocumentInput) => api.patch<SaleDocument>(`/documents/${id}`, data),
   convertToInvoice: (id: string, opts: { fulfilment?: { itemId: string; stockQty: number; supplierSource?: string }[] } = {}) =>
     api.post<SaleDocument>(`/documents/${id}/convert-to-invoice`, opts),
+  /** A part (or the final) payment; the invoice closes itself once nothing is owing. */
+  recordPayment: (id: string, body: { payments: PaymentLine[]; discount?: number }) => api.post<SaleDocument>(`/documents/${id}/payments`, body),
   markPaid: (id: string, opts: { paymentMethod?: 'CASH' | 'MPESA'; payments?: PaymentLine[]; changeAction?: 'GIVE' | 'CREDIT'; discount?: number; leaveBalance?: boolean } = {}) =>
     api.post<SaleDocument>(`/documents/${id}/mark-paid`, opts),
   // Only a cancelled quote that was never invoiced can be deleted.
@@ -179,3 +181,12 @@ export const documentsApi = {
   cancel: (id: string) => api.post<SaleDocument>(`/documents/${id}/cancel`),
   setEtimsReference: (id: string, etimsInvoiceNo: string | null) => api.patch<SaleDocument>(`/documents/${id}/etims`, { etimsInvoiceNo }),
 };
+/** What has been paid on a document so far (the sum of its payments). */
+export function paidOn(doc: Pick<SaleDocument, 'payments'>): number {
+  return (doc.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
+}
+
+/** An invoice that has taken some money but is not yet fully paid. */
+export function isPartPaid(doc: Pick<SaleDocument, 'status' | 'payments'>): boolean {
+  return doc.status === 'INVOICED' && paidOn(doc) > 0;
+}

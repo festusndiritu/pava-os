@@ -143,7 +143,7 @@ function PricedBody({ vm }: { vm: DocumentViewModel }) {
       )}
       {vm.type === 'RECEIPT' && vm.changeNote && <p style={{ textAlign: 'center' }}>{vm.changeNote}</p>}
       {vm.type === 'RECEIPT' && vm.balanceNote && <p style={{ textAlign: 'center' }}>{vm.balanceNote}</p>}
-      {vm.type === 'RECEIPT' && vm.owingNote && <p style={{ textAlign: 'center', fontWeight: 700 }}>{vm.owingNote}</p>}
+      {vm.owingNote && <p style={{ textAlign: 'center', fontWeight: 700 }}>{vm.owingNote}</p>}
       {vm.type !== 'RECEIPT' && vm.letterhead.paymentDetails && (
         <p style={{ marginTop: '8px', textAlign: 'center', color: MUTED }}>How to pay: {vm.letterhead.paymentDetails}</p>
       )}

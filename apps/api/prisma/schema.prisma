@@ -568,6 +568,8 @@ model DocumentPayment {
   document   Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
   method     PaymentMethod
   amount     Int
+  // Who took this payment (null on payments made before payments were logged one by one).
+  createdById String?
   createdAt  DateTime      @default(now())
 
   @@index([documentId])

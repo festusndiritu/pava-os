@@ -66,6 +66,21 @@ export class MarkPaidDto {
   leaveBalance?: boolean;
 }
 
+// One or more payments against an invoice that is still waiting for payment.
+export class RecordPaymentDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => PaymentLineDto)
+  payments!: PaymentLineDto[];
+
+  // The final bill is agreed at this much less than the invoice total (same as when marking paid).
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  discount?: number;
+}
+
 export class DocumentItemDto {
   @IsOptional()
   @IsString()

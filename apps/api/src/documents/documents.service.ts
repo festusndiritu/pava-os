@@ -1,6 +1,6 @@
 import { lineLabel } from './line-label.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DocumentStatus, DocumentType, LedgerEntryType, Role, TransportMode } from '../../generated/prisma/client.js';
+import { DocumentStatus, DocumentType, LedgerEntryType, PaymentMethod, Role, TransportMode } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -576,7 +576,7 @@ export class DocumentsService {
     const [rows, counted] = await Promise.all([
       this.prisma.document.findMany({
         where,
-        include: { customer: true, createdBy: { select: { name: true } }, items: true },
+        include: { customer: true, createdBy: { select: { name: true } }, items: true, payments: { select: { amount: true } } },
         orderBy: orderByFor(sort),
         ...(limit ? { take: limit, skip: offset ?? 0 } : {}),
       }),
@@ -650,6 +650,112 @@ export class DocumentsService {
     return updated;
   }
 
+  // Settling for less than the invoice: the discount is re-set against the pre-discount bill. A legacy
+  // credit-account customer's ledger (already charged the old total) is corrected by the difference.
+  // The new total can never drop below what has already been paid.
+  private async applySettlementDiscount(doc: Awaited<ReturnType<DocumentsService['findOne']>>, actorId: string, actorRole: Role, requested?: number) {
+    const id = doc.id;
+    const previousDiscount = doc.discount;
+    const newDiscount = requested ?? previousDiscount;
+    if (newDiscount === previousDiscount) return doc;
+    const paidSoFar = doc.payments.reduce((sum, p) => sum + p.amount, 0);
+    const gross = doc.total + previousDiscount;
+    const actor = actorRole !== Role.ADMIN ? await this.prisma.user.findUnique({ where: { id: actorId } }) : null;
+    const priced = this.applyTotalDiscount(
+      {
+        total: gross,
+        subtotalAtListPrice: doc.items.reduce((s, i) => s + i.basePrice * i.qty, 0),
+        impliedDiscountTotal: doc.items.reduce((s, i) => s + i.discount, 0),
+      },
+      newDiscount,
+      actorRole,
+      actor,
+    );
+    if (priced.total < paidSoFar) throw new BadRequestException(`KSh ${paidSoFar} has already been paid on this invoice, so it can't be settled for less than that`);
+    const change = priced.total - doc.total;
+    await this.prisma.$transaction(async (tx) => {
+      const moved = await tx.document.updateMany({
+        where: { id, status: DocumentStatus.INVOICED, total: doc.total },
+        data: { discount: newDiscount, total: priced.total },
+      });
+      if (moved.count === 0) throw new BadRequestException('This invoice changed while you were settling it — reopen it and try again');
+      if (doc.customerId && doc.customer?.isCredit) {
+        await tx.customerLedgerEntry.create({
+          data: { customerId: doc.customerId, type: LedgerEntryType.ADJUSTMENT, amount: change, documentId: id, note: 'Discount on settlement', createdById: actorId },
+        });
+        await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { increment: change } } });
+      }
+    });
+    await this.audit.log({
+      actorId,
+      action: 'document.settled_with_discount',
+      entityType: 'Document',
+      entityId: id,
+      metadata: { previousTotal: doc.total, total: priced.total, discount: newDiscount },
+    });
+    return this.findOne(id);
+  }
+
+  // Takes one or more payments against an invoice that is waiting for payment. Paid so far is always
+  // the sum of the payment rows; once nothing is owing the invoice becomes a paid receipt by itself.
+  async recordPayment(id: string, actorId: string, actorRole: Role, input: { payments: TenderInput[]; discount?: number }) {
+    let doc = await this.findOne(id);
+    if (doc.status !== DocumentStatus.INVOICED) {
+      throw new BadRequestException('Payments can only be recorded on an invoice that is waiting for payment');
+    }
+    if (doc.customer?.isCredit) {
+      throw new BadRequestException('This customer has a credit account from before; settle their invoices with Mark paid');
+    }
+
+    const paidBefore = doc.payments.reduce((sum, p) => sum + p.amount, 0);
+    doc = await this.applySettlementDiscount(doc, actorId, actorRole, input.discount);
+
+    const byMethod = new Map<'CASH' | 'MPESA', number>();
+    for (const t of input.payments) {
+      if (!Number.isInteger(t.amount) || t.amount <= 0) throw new BadRequestException('Each payment must be a whole amount above zero');
+      byMethod.set(t.method, (byMethod.get(t.method) || 0) + t.amount);
+    }
+    const amount = [...byMethod.values()].reduce((a, b) => a + b, 0);
+    const owing = doc.total - paidBefore;
+    if (amount > owing) throw new BadRequestException(`That is more than the KSh ${owing} still owing on this invoice`);
+    const settles = amount === owing;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const now = await tx.documentPayment.aggregate({ where: { documentId: id }, _sum: { amount: true } });
+      if ((now._sum.amount ?? 0) !== paidBefore) throw new BadRequestException('A payment was just recorded on this invoice — reopen it and try again');
+
+      await tx.documentPayment.createMany({
+        data: [...byMethod].map(([method, amt]) => ({ documentId: id, method: method as PaymentMethod, amount: amt, createdById: actorId })),
+      });
+
+      if (settles) {
+        const methods = new Set<string>([...doc.payments.map((p) => p.method), ...byMethod.keys()]);
+        const receiptNumber = await this.settings.nextNumber('RECEIPT', tx);
+        const closed = await tx.document.updateMany({
+          where: { id, status: DocumentStatus.INVOICED },
+          data: {
+            type: DocumentType.RECEIPT,
+            status: DocumentStatus.PAID,
+            paidAt: new Date(),
+            receiptNumber,
+            paymentMethod: methods.size > 1 ? PaymentMethod.MIXED : ([...methods][0] as PaymentMethod),
+          },
+        });
+        if (closed.count === 0) throw new BadRequestException('This invoice changed while you were taking payment — reopen it and try again');
+      }
+      return tx.document.findUnique({ where: { id } });
+    });
+
+    await this.audit.log({
+      actorId,
+      action: 'document.payment_recorded',
+      entityType: 'Document',
+      entityId: id,
+      metadata: { amount, methods: Object.fromEntries(byMethod), paidTotal: paidBefore + amount, owing: owing - amount, settled: settles },
+    });
+    return updated;
+  }
+
   async markPaid(
     id: string,
     actorId: string,
@@ -660,47 +766,11 @@ export class DocumentsService {
     if (doc.status !== DocumentStatus.INVOICED) {
       throw new BadRequestException('Only an invoiced document can be marked paid');
     }
-
-    // Settling for less than the invoice: the discount is re-set against the pre-discount bill, and a
-    // credit customer's ledger (already charged the old total) is corrected by the difference.
-    const previousDiscount = doc.discount;
-    const newDiscount = input.discount ?? previousDiscount;
-    if (newDiscount !== previousDiscount) {
-      const gross = doc.total + previousDiscount;
-      const actor = actorRole !== Role.ADMIN ? await this.prisma.user.findUnique({ where: { id: actorId } }) : null;
-      const priced = this.applyTotalDiscount(
-        {
-          total: gross,
-          subtotalAtListPrice: doc.items.reduce((s, i) => s + i.basePrice * i.qty, 0),
-          impliedDiscountTotal: doc.items.reduce((s, i) => s + i.discount, 0),
-        },
-        newDiscount,
-        actorRole,
-        actor,
-      );
-      const change = priced.total - doc.total;
-      await this.prisma.$transaction(async (tx) => {
-        const moved = await tx.document.updateMany({
-          where: { id, status: DocumentStatus.INVOICED, total: doc.total },
-          data: { discount: newDiscount, total: priced.total },
-        });
-        if (moved.count === 0) throw new BadRequestException('This invoice changed while you were settling it — reopen it and try again');
-        if (doc.customerId && doc.customer?.isCredit) {
-          await tx.customerLedgerEntry.create({
-            data: { customerId: doc.customerId, type: LedgerEntryType.ADJUSTMENT, amount: change, documentId: id, note: 'Discount on settlement', createdById: actorId },
-          });
-          await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { increment: change } } });
-        }
-      });
-      await this.audit.log({
-        actorId,
-        action: 'document.settled_with_discount',
-        entityType: 'Document',
-        entityId: id,
-        metadata: { previousTotal: doc.total, total: priced.total, discount: newDiscount },
-      });
-      doc = await this.findOne(id);
+    if (doc.payments.length > 0) {
+      throw new BadRequestException('This invoice already has payments recorded; use Record payment for the rest');
     }
+
+    doc = await this.applySettlementDiscount(doc, actorId, actorRole, input.discount);
 
     // Older callers only say "paid"; with nothing stated, whatever was already recorded is kept and
     // no payment rows are written.
@@ -751,6 +821,9 @@ export class DocumentsService {
 
   async cancel(id: string, actorId: string) {
     const doc = await this.findOne(id);
+    if (doc.status === DocumentStatus.INVOICED && doc.payments.length > 0) {
+      throw new BadRequestException('Payments have been recorded on this invoice, so it can no longer be cancelled');
+    }
     const updated = await this.prisma.document.update({ where: { id }, data: { status: DocumentStatus.CANCELLED } });
     await this.audit.log({
       actorId,

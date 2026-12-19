@@ -6,7 +6,7 @@ import { PermissionsGuard } from '../auth/permissions.guard.js';
 import { Permissions } from '../auth/permissions.decorator.js';
 import { Module } from '../../generated/prisma/client.js';
 import { CreatePosSaleDto, SuspendOrderDto } from './dto/pos-sale.dto.js';
-import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, MarkPaidDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
+import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, MarkPaidDto, RecordPaymentDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
 import { SetEtimsReferenceDto } from './dto/etims.dto.js';
 import { CreateReturnDto } from './dto/return.dto.js';
 import { ReturnsService } from './returns.service.js';
@@ -173,6 +173,14 @@ export class DocumentsController {
   @Post(':id/mark-paid')
   markPaid(@Param('id') id: string, @Req() req: any, @Body() body: MarkPaidDto) {
     return this.documents.markPaid(id, req.user.sub, req.user.role, body ?? {});
+  }
+
+  // A part (or the last) payment on an invoice waiting for payment; the invoice closes itself once nothing is owing.
+  @UseGuards(PermissionsGuard)
+  @Permissions(Module.INVOICES)
+  @Post(':id/payments')
+  recordPayment(@Param('id') id: string, @Req() req: any, @Body() body: RecordPaymentDto) {
+    return this.documents.recordPayment(id, req.user.sub, req.user.role, body);
   }
 
   // Records (or clears) the invoice number from the eTIMS receipt rung up by hand for this sale.

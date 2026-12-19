@@ -20,7 +20,7 @@ Rules for every patch:
 | 3 | [New-version refresh prompt](#3-new-version-refresh-prompt) | no | patch ready |
 | 4 | [Deletions](#4-deletions) | no | patch ready |
 | 5 | [Leads activity log](#5-leads-activity-log) | yes | patch ready (reworked as a relationship log) |
-| 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | planned |
+| 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | part payments ready; merging next |
 
 Small and self-contained items go first so each can be checked on a phone
 quickly. Invoices go last because they change money rules and the schema; they
@@ -180,3 +180,14 @@ Making another invoice can also affect an existing one.
 **Done when.** Part payments can be recorded repeatedly with the status
 following, a merged invoice can be paid once and the children show the right
 balances, and unmerging restores them with history intact.
+
+**As built, part 1 (part payments).** The shop does not give credit or hold
+customers' money, so invoices are simply delivered goods waiting for payment.
+`POST /documents/:id/payments` takes one or more cash/M-Pesa payments against an
+invoice; paid so far is the sum of its `DocumentPayment` rows and the balance is
+`total - paid`. A payment can never exceed the balance, and the invoice closes
+itself (status PAID, receipt number issued) when the balance reaches zero.
+"Part-paid" is shown, not stored: status stays INVOICED so no existing query
+changes. An invoice with payments cannot be cancelled or marked paid the old
+way. The old credit/ledger code is left in place, unused by this flow, to be
+removed separately. Merging (part 2) is not built yet.

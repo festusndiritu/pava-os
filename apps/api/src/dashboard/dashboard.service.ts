@@ -84,7 +84,7 @@ export class DashboardService {
     const result: Record<string, unknown> = {};
 
     if (canSeeSales) {
-      const [today, week, month, recentSales, paidDocsForChart, unpaid, paymentGroups] = await Promise.all([
+      const [today, week, month, recentSales, paidDocsForChart, unpaid, unpaidPaid, paymentGroups] = await Promise.all([
         this.prisma.document.aggregate({
           where: {
             status: DocumentStatus.PAID,
@@ -149,6 +149,12 @@ export class DashboardService {
           _count: true,
         }),
 
+        // What has already been paid towards those still-open invoices.
+        this.prisma.documentPayment.aggregate({
+          where: { document: { status: DocumentStatus.INVOICED } },
+          _sum: { amount: true },
+        }),
+
         this.prisma.document.groupBy({
           by: ['paymentMethod'],
           where: {
@@ -193,7 +199,7 @@ export class DashboardService {
 
       result.unpaid = {
         count: unpaid._count,
-        total: unpaid._sum.total || 0,
+        total: (unpaid._sum.total || 0) - (unpaidPaid._sum.amount || 0),
       };
 
       result.paymentMix = paymentGroups
