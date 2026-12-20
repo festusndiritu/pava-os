@@ -9,7 +9,6 @@ import {
   Receipt,
   ShoppingCart,
   TrendingUp,
-  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../../lib/auth-context';
 import { ApiError } from '../../../lib/api';
@@ -115,8 +114,7 @@ export default function DashboardPage() {
   const outOfStockCount = data?.outOfStockCount ?? 0;
   const lowStockShown = data?.lowStock?.length ?? 0;
 
-  const showHeld = !!data?.heldCredit && data.heldCredit.total > 0;
-  const statCount = (data?.sales ? 3 : 0) + (data?.lowStock ? 1 : 0) + (showHeld ? 1 : 0);
+  const statCount = (data?.sales ? 3 : 0) + (data?.lowStock ? 1 : 0);
   const salesHref = hasPermission('INVOICES') ? '/invoices' : undefined;
 
   const loading = !data && !error;
@@ -254,16 +252,6 @@ export default function DashboardPage() {
             />
           )}
 
-          {showHeld && data.heldCredit && (
-            <StatCard
-              label="Held for customers"
-              value={money(data.heldCredit.total)}
-              sub={`${data.heldCredit.customerCount} ${plural(data.heldCredit.customerCount, 'customer')}${data.heldCredit.oldestDays != null ? ` · longest held ${data.heldCredit.oldestDays}d` : ''} — not shop money`}
-              icon={Wallet}
-              tone="warn"
-              href={hasPermission('CUSTOMERS') ? '/customers' : undefined}
-            />
-          )}
         </div>
       )}
 

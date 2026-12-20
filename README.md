@@ -1,8 +1,8 @@
 # Pava OS
 
 ERP and point-of-sale system for a hardware and steel yard in Kenya: quotes,
-invoices, receipts, delivery notes, inventory with FIFO costing, a customer
-credit ledger, a POS with returns, a sales pipeline, HR and payroll, expenses,
+invoices, receipts, delivery notes, inventory with FIFO costing, a POS with returns,
+part-paid and merged invoices, a leads log, HR and payroll, expenses,
 and reporting.
 
 This document is for developers working on the codebase. It covers how to run
@@ -256,8 +256,7 @@ takes the rest of the screen: customer picker, lines, fulfilment, total and
 
 - **M-Pesa** selects that payment type straight away.
 - **Cash** and **Split** open a dialog: amount received and, when it exceeds
-  the total, whether to give change back (only out of cash) or keep it on the
-  customer's account as credit.
+  the total, the change to give back (only ever out of cash).
 - **Pay later**, **Transport**, **Hold**, and **Recent sales** (the last 15,
   opening the usual document view for reprinting).
 - **Make quote** saves the cart as a quote: no stock taken, nothing paid. Shown
@@ -285,14 +284,13 @@ Those units are flagged on the product and inventory pages, and profit on them
 looks higher than it really is because their cost counts as zero. Receiving
 stock from a supplier always requires a cost.
 
-**Customer credit held by the shop.** Money a customer leaves with the shop
-(overpayment, or change they didn't take) is a negative balance on their
-account, recorded with how it arrived. An admin can *Release credit* from the
-customer screen, either **given to the customer** (cash or M-Pesa) or
-**cleared and kept by the owner**, always with a note. It is a ledger entry
-(`CREDIT_RELEASED`) plus an audit record, never a sale or shop income. The
-dashboard's *Held for customers* card shows the total, the number of customers
-and how long the oldest has been held.
+**No customer credit.** The shop does not give credit or hold customers'
+money. A sale is paid in full at the till, or released now as an invoice that
+is paid later (in parts if need be; see Invoices). Change is always given back.
+A few customers may still carry an old account balance from before this
+changed; it is shown on their screen and is only ever cleared, never added to.
+An admin uses *Clear old balance* (with a note) to close it: a ledger entry
+plus an audit record, never a sale or shop income.
 
 ## Deployment
 

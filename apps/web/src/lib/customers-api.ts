@@ -8,8 +8,7 @@ export interface Customer {
   altPhone: string | null;
   kraPin: string | null;
   notes: string | null;
-  isCredit: boolean;
-  creditLimit: number | null;
+  /** An old account balance from before credit was stopped: positive is owed, negative is held. Only ever cleared, never added to. */
   creditBalance: number;
   active: boolean;
   createdAt: string;
@@ -50,11 +49,7 @@ export const customersApi = {
   create: (data: Partial<Customer>) => api.post<Customer>('/customers', data),
   update: (id: string, data: Partial<Customer>) => api.patch<Customer>(`/customers/${id}`, data),
   ledger: (id: string) => api.get<CustomerLedgerEntry[]>(`/customers/${id}/ledger`),
-  recordPayment: (id: string, amount: number, note?: string) => api.post(`/customers/${id}/payments`, { amount, note }),
-  adjustBalance: (id: string, amount: number, type: 'ADJUSTMENT' | 'OPENING' | 'REFUND' | 'WRITE_OFF', note?: string) =>
-    api.post(`/customers/${id}/adjustments`, { amount, type, note }),
-  releaseCredit: (id: string, data: { amount: number; outcome: 'GIVEN' | 'KEPT'; method?: 'CASH' | 'MPESA'; note: string }) =>
-    api.post(`/customers/${id}/release-credit`, data),
+  clearOldBalance: (id: string, note: string) => api.post(`/customers/${id}/clear-old-balance`, { note }),
   archive: (id: string) => api.delete<Customer>(`/customers/${id}`),
   restore: (id: string) => api.post<Customer>(`/customers/${id}/restore`),
   // Only succeeds on an already-archived customer with no sales/ledger/ lead history — the backend

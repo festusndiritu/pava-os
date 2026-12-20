@@ -1,7 +1,7 @@
 import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsMoney } from '../../common/validation/money.validator.js';
-import { CHANGE_ACTIONS, PaymentLineDto } from './payment.dto.js';
+import { PaymentLineDto } from './payment.dto.js';
 
 export class PosItemDto {
   @IsString()
@@ -101,29 +101,7 @@ export class CreatePosSaleDto {
   @Type(() => PaymentLineDto)
   payments?: PaymentLineDto[];
 
-  @IsOptional()
-  @IsIn(CHANGE_ACTIONS)
-  changeAction?: (typeof CHANGE_ACTIONS)[number];
-
-  // How much of the bill to pay out of credit the customer already holds with the shop.
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  creditApplied?: number;
-
-  // An earlier unpaid balance the customer is settling together with this sale. It is collected on
-  // top of the bill (not added to the sale total) and comes off what the customer owes.
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  balanceCollected?: number;
-
-  // The customer paid less than the bill and the rest is left owing on their account.
-  @IsOptional()
-  @IsBoolean()
-  leaveBalance?: boolean;
-
-  // Goods handed over now, settled later the same day (PAVA's only form of credit).
+  // Goods handed over now, settled later the same day (an invoice, paid later).
   @IsOptional()
   @IsBoolean()
   settleLater?: boolean;

@@ -6,7 +6,7 @@ import { PermissionsGuard } from '../auth/permissions.guard.js';
 import { Permissions } from '../auth/permissions.decorator.js';
 import { Module } from '../../generated/prisma/client.js';
 import { CreatePosSaleDto, SuspendOrderDto } from './dto/pos-sale.dto.js';
-import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, MarkPaidDto, RecordPaymentDto, MergeInvoicesDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
+import { CreateDocumentDto, UpdateDocumentDto, ConvertToInvoiceDto, RecordPaymentDto, MergeInvoicesDto, CreateDeliveryNoteDto } from './dto/document.dto.js';
 import { SetEtimsReferenceDto } from './dto/etims.dto.js';
 import { CreateReturnDto } from './dto/return.dto.js';
 import { ReturnsService } from './returns.service.js';
@@ -168,12 +168,6 @@ export class DocumentsController {
     return this.documents.convertToInvoice(id, req.user.sub, body?.fulfilment);
   }
 
-  @UseGuards(PermissionsGuard)
-  @Permissions(Module.INVOICES)
-  @Post(':id/mark-paid')
-  markPaid(@Param('id') id: string, @Req() req: any, @Body() body: MarkPaidDto) {
-    return this.documents.markPaid(id, req.user.sub, req.user.role, body ?? {});
-  }
 
   // Gathers several of one customer's open invoices into one merged invoice that can be paid once.
   @UseGuards(PermissionsGuard)

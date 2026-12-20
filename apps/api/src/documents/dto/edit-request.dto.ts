@@ -92,8 +92,8 @@ export class DecideEditRequestDto {
   // Needed only when approving a change to an already-paid sale whose total moves: how the
   // difference was collected, or how it is given back.
   @IsOptional()
-  @IsIn(['CASH', 'MPESA', 'CREDIT'] as const)
-  settlement?: 'CASH' | 'MPESA' | 'CREDIT';
+  @IsIn(['CASH', 'MPESA'] as const)
+  settlement?: 'CASH' | 'MPESA';
 
   // Approve even when the shelf can't cover the added units; the part not taken from the shelf is
   // marked as sourced elsewhere (a backorder), like invoicing beyond stock. `fulfilment` overrides

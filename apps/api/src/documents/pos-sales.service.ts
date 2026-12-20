@@ -74,15 +74,9 @@ export class PosSalesService {
     }
 
     // --- Customer --- The till settles in full, by M-Pesa Paybill or cash.
-    const balanceCollected = input.balanceCollected ?? 0;
     if (input.customerId) {
       const customer = await this.prisma.customer.findUnique({ where: { id: input.customerId } });
       if (!customer) throw new NotFoundException('Customer not found');
-      if (balanceCollected > customer.creditBalance) {
-        throw new BadRequestException(`This customer owes KSh ${Math.max(0, customer.creditBalance)}, which is less than the KSh ${balanceCollected} being added to this sale`);
-      }
-    } else if (balanceCollected > 0) {
-      throw new BadRequestException('Select a customer to add their earlier balance');
     }
 
     // --- Per-line pricing: negotiated price -> (+transport if folded) -> commercial rounding
@@ -118,24 +112,8 @@ export class PosSalesService {
     );
 
     const saleShortfalls: { productId: string; name: string; shortfall: number }[] = [];
-    if (input.settleLater && input.creditApplied) {
-      throw new BadRequestException('Credit can’t be used on a pay-later sale — settle it from the invoice instead');
-    }
-    if (balanceCollected > 0 && input.settleLater) {
-      throw new BadRequestException('An earlier balance can’t be added to a pay-later sale — collect it when the sale is paid');
-    }
-    if (input.leaveBalance && input.settleLater) {
-      throw new BadRequestException('A pay-later sale is already left unpaid — leave a balance only when part of it was paid');
-    }
-    if (balanceCollected > 0 && input.creditApplied) {
-      throw new BadRequestException('A customer who owes money has no credit to spend');
-    }
-    // What the customer hands over covers the bill and the earlier balance together; only the bill
-    // is a sale.
-    const settled = input.settleLater
-      ? null
-      : settlePayments(total + balanceCollected, input.payments, input.paymentMethod, input.changeAction, !!input.customerId, input.creditApplied, !!input.leaveBalance);
-    const balanceLeft = settled?.shortfall ?? 0;
+    // Paid in full at the till, or released now and invoiced to be paid later.
+    const settled = input.settleLater ? null : settlePayments(total, input.payments, input.paymentMethod);
     const settleLater = !!input.settleLater;
     const type = settleLater ? DocumentType.INVOICE : DocumentType.RECEIPT;
     const status = settleLater ? DocumentStatus.INVOICED : DocumentStatus.PAID;
@@ -160,10 +138,6 @@ export class PosSalesService {
           roundingAdjustment: roundingAdjustmentTotal,
           paymentMethod: settled ? settled.paymentMethod : null,
           changeGiven: settled?.changeGiven ?? 0,
-          changeToCredit: settled?.changeToCredit ?? 0,
-          creditApplied: settled?.creditApplied ?? 0,
-          balanceCollected,
-          balanceLeft,
           payments: settled ? { create: settled.rows } : undefined,
           subtotal,
           discount,
@@ -185,13 +159,6 @@ export class PosSalesService {
         if (shortfall > 0) {
           saleShortfalls.push({ productId: line.productId, name: line.description, shortfall });
         }
-      }
-
-      if (settled && input.customerId) {
-        await this.documents.spendCredit(tx, input.customerId, settled.creditApplied, created.id, actorId);
-        await this.documents.depositChange(tx, input.customerId, settled.changeToCredit, created.id, actorId, settled.surplusDetail);
-        await this.documents.collectBalance(tx, input.customerId, balanceCollected, created.id, actorId);
-        await this.documents.leaveOwing(tx, input.customerId, balanceLeft, created.id, actorId);
       }
 
       if (input.suspendedFromId) {
@@ -226,10 +193,6 @@ export class PosSalesService {
         paymentMethod: settled ? settled.paymentMethod : 'SETTLE_LATER',
         payments: settled?.rows,
         changeGiven: settled?.changeGiven,
-        changeToCredit: settled?.changeToCredit,
-        creditApplied: settled?.creditApplied,
-        balanceCollected: balanceCollected || undefined,
-        balanceLeft: balanceLeft || undefined,
         itemCount: input.items.length,
         ...(input.clientId ? { clientId: input.clientId } : {}),
         ...(offline

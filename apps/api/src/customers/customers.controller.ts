@@ -6,7 +6,7 @@ import { Permissions } from '../auth/permissions.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { Module, Role } from '../../generated/prisma/client.js';
-import { AdjustBalanceDto, CreateCustomerDto, RecordPaymentDto, ReleaseCreditDto, UpdateCustomerDto } from './dto/customer.dto.js';
+import { ClearOldBalanceDto, CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto.js';
 import { parsePaging, sendTotal } from '../common/paging.js';
 
 @UseGuards(JwtAuthGuard)
@@ -38,8 +38,7 @@ export class CustomersController {
     return this.customers.findOne(id);
   }
 
-  // Narrower than findOne above — the credit ledger is only ever opened from the Customers page
-  // itself, not from POS/quotes mid-sale.
+  // The old account history, read-only; opened only from the Customers page.
   @UseGuards(PermissionsGuard)
   @Permissions(Module.CUSTOMERS)
   @Get(':id/ledger')
@@ -63,23 +62,9 @@ export class CustomersController {
 
   @UseGuards(PermissionsGuard)
   @Permissions(Module.CUSTOMERS)
-  @Post(':id/payments')
-  recordPayment(@Param('id') id: string, @Body() body: RecordPaymentDto, @Req() req: any) {
-    return this.customers.recordPayment(id, body.amount, body.note, req.user.sub);
-  }
-
-  @UseGuards(PermissionsGuard)
-  @Permissions(Module.CUSTOMERS)
-  @Post(':id/adjustments')
-  adjustBalance(@Param('id') id: string, @Body() body: AdjustBalanceDto, @Req() req: any) {
-    return this.customers.adjustBalance(id, body.amount, body.type, body.note, req.user.sub);
-  }
-
-  @UseGuards(PermissionsGuard)
-  @Permissions(Module.CUSTOMERS)
-  @Post(':id/release-credit')
-  releaseCredit(@Param('id') id: string, @Body() body: ReleaseCreditDto, @Req() req: any) {
-    return this.customers.releaseCredit(id, body, req.user.sub, req.user.role);
+  @Post(':id/clear-old-balance')
+  clearOldBalance(@Param('id') id: string, @Body() body: ClearOldBalanceDto, @Req() req: any) {
+    return this.customers.clearOldBalance(id, body.note, req.user.sub, req.user.role);
   }
 
   @UseGuards(PermissionsGuard)

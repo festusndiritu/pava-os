@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DocumentStatus, DocumentType, EditRequestStatus, LedgerEntryType, PaymentMethod, Role } from '../../generated/prisma/client.js';
+import { DocumentStatus, DocumentType, EditRequestStatus, PaymentMethod, Role } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -7,7 +7,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { DocumentsService } from './documents.service.js';
 import type { CreateEditRequestDto, DecideEditRequestDto } from './dto/edit-request.dto.js';
 
-type Settlement = 'CASH' | 'MPESA' | 'CREDIT';
+type Settlement = 'CASH' | 'MPESA';
 
 @Injectable()
 export class DocumentEditsService {
@@ -44,9 +44,6 @@ export class DocumentEditsService {
     const returns = await this.prisma.return.count({ where: { documentId: id } });
     if (returns > 0) {
       throw new BadRequestException('Returns have already been recorded against this sale, so it can no longer be edited');
-    }
-    if (doc.status === DocumentStatus.PAID && doc.customer?.isCredit) {
-      throw new BadRequestException('A paid sale on a customer account cannot be edited yet — record a return or an adjustment on the account instead');
     }
     return doc;
   }
@@ -187,9 +184,6 @@ export class DocumentEditsService {
       if (!settlement) {
         throw new BadRequestException(diff > 0 ? 'Choose how the extra KSh ' + diff + ' was collected' : 'Choose how the KSh ' + -diff + ' is given back');
       }
-      if (settlement === 'CREDIT' && (diff > 0 || !doc.customerId)) {
-        throw new BadRequestException(diff > 0 ? 'Extra money must be collected by cash or M-Pesa' : 'Select a customer on the sale to leave the amount on their credit');
-      }
     }
 
     const oldById = new Map(doc.items.map((i) => [i.id, i]));
@@ -323,28 +317,14 @@ export class DocumentEditsService {
         else if (q < 0) await this.inventory.restock(productId, -q, actorId, `Edit of ${doc.invoiceNumber ?? doc.receiptNumber}`, tx);
       }
 
-      if (diff !== 0 && doc.status === DocumentStatus.INVOICED && doc.customerId && doc.customer?.isCredit) {
-        await tx.customerLedgerEntry.create({
-          data: { customerId: doc.customerId, type: LedgerEntryType.ADJUSTMENT, amount: diff, documentId: doc.id, note: 'Invoice corrected', createdById: actorId },
-        });
-        await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { increment: diff } } });
-      }
 
       if (diff !== 0 && doc.status === DocumentStatus.PAID && settlement) {
-        if (settlement === 'CREDIT') {
-          await tx.customerLedgerEntry.create({
-            data: { customerId: doc.customerId!, type: LedgerEntryType.ADJUSTMENT, amount: diff, documentId: doc.id, note: 'Credit from a corrected sale', createdById: actorId },
-          });
-          await tx.customer.update({ where: { id: doc.customerId! }, data: { creditBalance: { increment: diff } } });
-          await tx.document.update({ where: { id: doc.id }, data: { changeToCredit: { increment: -diff } } });
-        } else {
-          await tx.documentPayment.create({ data: { documentId: doc.id, method: settlement as PaymentMethod, amount: diff } });
-          const rows = await tx.documentPayment.findMany({ where: { documentId: doc.id } });
-          const byMethod = new Map<PaymentMethod, number>();
-          for (const r of rows) byMethod.set(r.method, (byMethod.get(r.method) || 0) + r.amount);
-          const live = [...byMethod.entries()].filter(([, a]) => a > 0).map(([m]) => m);
-          await tx.document.update({ where: { id: doc.id }, data: { paymentMethod: live.length > 1 ? PaymentMethod.MIXED : live[0] ?? doc.paymentMethod } });
-        }
+        await tx.documentPayment.create({ data: { documentId: doc.id, method: settlement as PaymentMethod, amount: diff } });
+        const rows = await tx.documentPayment.findMany({ where: { documentId: doc.id } });
+        const byMethod = new Map<PaymentMethod, number>();
+        for (const r of rows) byMethod.set(r.method, (byMethod.get(r.method) || 0) + r.amount);
+        const live = [...byMethod.entries()].filter(([, a]) => a > 0).map(([m]) => m);
+        await tx.document.update({ where: { id: doc.id }, data: { paymentMethod: live.length > 1 ? PaymentMethod.MIXED : live[0] ?? doc.paymentMethod } });
       }
     });
 

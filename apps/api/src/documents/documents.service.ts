@@ -1,13 +1,13 @@
 import { lineLabel } from './line-label.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DocumentStatus, DocumentType, LedgerEntryType, PaymentMethod, Role, TransportMode } from '../../generated/prisma/client.js';
+import { DocumentStatus, DocumentType, PaymentMethod, Role, TransportMode } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { roundMoney } from '../common/money.js';
 import { nullsLast, parseSort, type SortDir } from '../common/paging.js';
-import { settlePayments, type TenderInput } from './payments.js';
+import type { TenderInput } from './payments.js';
 
 function endOfDay(date: string) {
   const end = new Date(date);
@@ -257,52 +257,6 @@ export class DocumentsService {
       }
     }
     return shortfalls;
-  }
-
-  // Change the customer left with the shop.
-  async depositChange(tx: any, customerId: string, amount: number, documentId: string, actorId: string, detail?: string) {
-    if (amount <= 0) return;
-    await tx.customerLedgerEntry.create({
-      data: { customerId, type: LedgerEntryType.CHANGE_DEPOSIT, amount: -amount, documentId, note: detail ? `Excess left with the shop (${detail})` : 'Change left with the shop', createdById: actorId },
-    });
-    await tx.customer.update({ where: { id: customerId }, data: { creditBalance: { decrement: amount } } });
-  }
-
-  // Spends credit the customer already left with the shop.
-  async spendCredit(tx: any, customerId: string, amount: number, documentId: string, actorId: string) {
-    if (amount <= 0) return;
-    const taken = await tx.customer.updateMany({
-      where: { id: customerId, creditBalance: { lte: -amount } },
-      data: { creditBalance: { increment: amount } },
-    });
-    if (taken.count === 0) throw new BadRequestException('This customer does not have that much credit left');
-    await tx.customerLedgerEntry.create({
-      data: { customerId, type: LedgerEntryType.CREDIT_APPLIED, amount, documentId, note: 'Credit used on a sale', createdById: actorId },
-    });
-  }
-
-  // Settles part (or all) of what a customer owed from earlier, as part of a sale. Only goes through
-  // while they still owe that much, so two tills can't both collect the same balance.
-  async collectBalance(tx: any, customerId: string, amount: number, documentId: string, actorId: string) {
-    if (amount <= 0) return;
-    const taken = await tx.customer.updateMany({
-      where: { id: customerId, creditBalance: { gte: amount } },
-      data: { creditBalance: { decrement: amount } },
-    });
-    if (taken.count === 0) throw new BadRequestException('This customer does not owe that much any more — reopen the customer and try again');
-    await tx.customerLedgerEntry.create({
-      data: { customerId, type: LedgerEntryType.PAYMENT, amount: -amount, documentId, note: 'Earlier balance settled with a new sale', createdById: actorId },
-    });
-  }
-
-  // The part of a bill a customer didn't pay, left owing on their account. It is the same charge an
-  // invoice to a credit customer makes, so it shows up in their balance and ledger like any other debt.
-  async leaveOwing(tx: any, customerId: string, amount: number, documentId: string, actorId: string) {
-    if (amount <= 0) return;
-    await tx.customerLedgerEntry.create({
-      data: { customerId, type: LedgerEntryType.INVOICE, amount, documentId, note: 'Unpaid part of a sale left on the account', createdById: actorId },
-    });
-    await tx.customer.update({ where: { id: customerId }, data: { creditBalance: { increment: amount } } });
   }
 
   // Leaves a trail of what was sold but not taken from the shop, since that part is invisible to inventory.
@@ -632,12 +586,6 @@ export class DocumentsService {
         await this.inventory.consumeFifo(item.productId, stockQty, 'SALE', actorId, `Invoice ${doc.id}`, false, tx);
       }
 
-      if (doc.customerId && doc.customer?.isCredit) {
-        await tx.customerLedgerEntry.create({
-          data: { customerId: doc.customerId, type: LedgerEntryType.INVOICE, amount: doc.total, documentId: doc.id, createdById: actorId },
-        });
-        await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { increment: doc.total } } });
-      }
 
       return result;
     });
@@ -655,8 +603,7 @@ export class DocumentsService {
     return updated;
   }
 
-  // Settling for less than the invoice: the discount is re-set against the pre-discount bill. A legacy
-  // credit-account customer's ledger (already charged the old total) is corrected by the difference.
+  // Settling for less than the invoice: the discount is re-set against the pre-discount bill.
   // The new total can never drop below what has already been paid.
   private async applySettlementDiscount(doc: Awaited<ReturnType<DocumentsService['findOne']>>, actorId: string, actorRole: Role, requested?: number) {
     const id = doc.id;
@@ -684,12 +631,6 @@ export class DocumentsService {
         data: { discount: newDiscount, total: priced.total },
       });
       if (moved.count === 0) throw new BadRequestException('This invoice changed while you were settling it — reopen it and try again');
-      if (doc.customerId && doc.customer?.isCredit) {
-        await tx.customerLedgerEntry.create({
-          data: { customerId: doc.customerId, type: LedgerEntryType.ADJUSTMENT, amount: change, documentId: id, note: 'Discount on settlement', createdById: actorId },
-        });
-        await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { increment: change } } });
-      }
     });
     await this.audit.log({
       actorId,
@@ -750,9 +691,6 @@ export class DocumentsService {
     if (doc.status === DocumentStatus.MERGED) return this.recordMergedPayment(doc, actorId, input);
     if (doc.status !== DocumentStatus.INVOICED) {
       throw new BadRequestException('Payments can only be recorded on an invoice that is waiting for payment');
-    }
-    if (doc.customer?.isCredit) {
-      throw new BadRequestException('This customer has a credit account from before; settle their invoices with Mark paid');
     }
     if (doc.mergedIntoId && input.discount !== undefined) {
       throw new BadRequestException('This invoice is part of a merged invoice, so it cannot be settled for a different amount');
@@ -902,70 +840,6 @@ export class DocumentsService {
       metadata: { invoices: parent.mergedChildren.map((c) => c.id) },
     });
     return this.findOne(id);
-  }
-
-  async markPaid(
-    id: string,
-    actorId: string,
-    actorRole: Role,
-    input: { paymentMethod?: 'CASH' | 'MPESA'; payments?: TenderInput[]; changeAction?: 'GIVE' | 'CREDIT'; discount?: number; leaveBalance?: boolean } = {},
-  ) {
-    let doc = await this.findOne(id);
-    if (doc.status !== DocumentStatus.INVOICED) {
-      throw new BadRequestException('Only an invoiced document can be marked paid');
-    }
-    if (doc.payments.length > 0) {
-      throw new BadRequestException('This invoice already has payments recorded; use Record payment for the rest');
-    }
-    if (doc.mergedIntoId) throw new BadRequestException('This invoice is part of a merged invoice — pay the merged invoice, or unmerge it first');
-
-    doc = await this.applySettlementDiscount(doc, actorId, actorRole, input.discount);
-
-    // Older callers only say "paid"; with nothing stated, whatever was already recorded is kept and
-    // no payment rows are written.
-    const stated = !!(input.payments?.length || input.paymentMethod);
-    if (input.leaveBalance && !stated) throw new BadRequestException('Enter what was paid before leaving a balance owing');
-    const settled = stated ? settlePayments(doc.total, input.payments, input.paymentMethod, input.changeAction, !!doc.customerId, 0, !!input.leaveBalance) : null;
-    const balanceLeft = settled?.shortfall ?? 0;
-
-    return this.prisma.$transaction(async (tx) => {
-      const receiptNumber = await this.settings.nextNumber('RECEIPT', tx);
-      const updated = await tx.document.update({
-        where: { id },
-        data: {
-          type: DocumentType.RECEIPT,
-          status: DocumentStatus.PAID,
-          paidAt: new Date(),
-          receiptNumber,
-          ...(settled
-            ? {
-                paymentMethod: settled.paymentMethod,
-                changeGiven: settled.changeGiven,
-                changeToCredit: settled.changeToCredit,
-                balanceLeft,
-                payments: { create: settled.rows },
-              }
-            : {}),
-        },
-      });
-
-      if (doc.customerId && doc.customer?.isCredit) {
-        // A credit customer was already charged the whole invoice, so only what was paid comes off;
-        // the rest simply stays on their balance.
-        const paidOff = doc.total - balanceLeft;
-        await tx.customerLedgerEntry.create({
-          data: { customerId: doc.customerId, type: LedgerEntryType.PAYMENT, amount: -paidOff, documentId: doc.id, note: balanceLeft > 0 ? 'Invoice part-paid — the rest left owing' : 'Invoice paid in full', createdById: actorId },
-        });
-        await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { decrement: paidOff } } });
-      } else if (doc.customerId) {
-        // Anyone else has not been charged yet, so the unpaid part is put on their account now.
-        await this.leaveOwing(tx, doc.customerId, balanceLeft, doc.id, actorId);
-      }
-
-      if (settled && doc.customerId) await this.depositChange(tx, doc.customerId, settled.changeToCredit, id, actorId, settled.surplusDetail);
-
-      return updated;
-    });
   }
 
   async cancel(id: string, actorId: string) {

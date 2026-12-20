@@ -1,7 +1,7 @@
 import { ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsMoney } from '../../common/validation/money.validator.js';
-import { CHANGE_ACTIONS, PaymentLineDto } from './payment.dto.js';
+import { PaymentLineDto } from './payment.dto.js';
 import { OptionalKenyanPhone } from '../../common/validation/phone.validator.js';
 
 export class FulfilmentLineDto {
@@ -36,34 +36,6 @@ export class CreateDeliveryNoteDto {
   // A contact number for whoever's at the drop-off site — often not the customer themselves.
   @OptionalKenyanPhone()
   deliveryPhone?: string;
-}
-
-export class MarkPaidDto {
-  // The bill is settled for this much less than its total.
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  discount?: number;
-
-  // How the outstanding invoice was actually settled, so the receipt says so.
-  @IsOptional()
-  @IsIn(['CASH', 'MPESA'] as const)
-  paymentMethod?: 'CASH' | 'MPESA';
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => PaymentLineDto)
-  payments?: PaymentLineDto[];
-
-  @IsOptional()
-  @IsIn(CHANGE_ACTIONS)
-  changeAction?: (typeof CHANGE_ACTIONS)[number];
-
-  // The customer paid less than the invoice and the rest is left owing on their account.
-  @IsOptional()
-  @IsBoolean()
-  leaveBalance?: boolean;
 }
 
 // One or more payments against an invoice that is still waiting for payment.

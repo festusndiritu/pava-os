@@ -70,7 +70,6 @@ export class DashboardService {
   async summary(role: Role, permissions: string[]) {
     const canSeeSales = has(role, permissions, ['POS', 'INVOICES', 'ANALYTICS', 'REPORTS'] as Module[]);
     const canSeeStock = has(role, permissions, ['INVENTORY'] as Module[]);
-    const canSeeCredit = has(role, permissions, ['CUSTOMERS'] as Module[]);
     const canSeeProducts = has(role, permissions, ['PRODUCTS', 'MARKETING', 'ANALYTICS', 'REPORTS'] as Module[]);
 
     const todayKey = dayKey(new Date());
@@ -239,65 +238,6 @@ export class DashboardService {
       result.lowStockCount = lowStock.items.length;
       result.outOfStockCount = lowStock.items.filter((i) => i.stockQuantity <= 0).length;
       result.lowStock = lowStock.items.slice(0, 10);
-    }
-
-    if (canSeeCredit) {
-      const [aggregate, topDebtors, held, heldDeposits] = await Promise.all([
-        this.prisma.customer.aggregate({
-          where: {
-            isCredit: true,
-            creditBalance: { gt: 0 },
-          },
-          _sum: { creditBalance: true },
-          _count: true,
-        }),
-
-        this.prisma.customer.findMany({
-          where: {
-            isCredit: true,
-            creditBalance: { gt: 0 },
-          },
-          orderBy: { creditBalance: 'desc' },
-          take: 5,
-        }),
-
-        // Money the shop is holding for customers (change left with it): negative balances.
-        this.prisma.customer.aggregate({
-          where: { creditBalance: { lt: 0 } },
-          _sum: { creditBalance: true },
-          _count: true,
-        }),
-
-        // Latest time each of those customers left money with the shop.
-        this.prisma.customerLedgerEntry.groupBy({
-          by: ['customerId'],
-          where: { type: 'CHANGE_DEPOSIT', customer: { creditBalance: { lt: 0 } } },
-          _max: { createdAt: true },
-        }),
-      ]);
-
-      const oldest = heldDeposits.reduce((min: number | null, g: any) => {
-        const t = g._max.createdAt ? new Date(g._max.createdAt).getTime() : null;
-        return t !== null && (min === null || t < min) ? t : min;
-      }, null);
-      result.heldCredit = {
-        total: -(held._sum.creditBalance || 0),
-        customerCount: held._count,
-        oldestDays: oldest === null ? null : Math.floor((Date.now() - oldest) / 86_400_000),
-      };
-
-      result.outstandingCredit = {
-        total: aggregate._sum.creditBalance || 0,
-        customerCount: aggregate._count,
-        topDebtors: topDebtors.map((c) => ({
-          id: c.id,
-          name: c.businessName || c.name,
-          balance: c.creditBalance,
-          overLimit:
-            c.creditLimit != null &&
-            c.creditBalance > c.creditLimit,
-        })),
-      };
     }
 
     if (canSeeProducts) {

@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Drawer } from '../ui/Drawer';
 import { customersApi, type Customer } from '../../lib/customers-api';
 import { ApiError } from '../../lib/api';
-import { NumericInput, PhoneInput, toNumber } from '../ui/inputs';
+import { PhoneInput } from '../ui/inputs';
 import { toast } from '../ui/Toast';
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
@@ -29,8 +29,6 @@ export function CustomerFormDrawer({
   const [altPhone, setAltPhone] = useState('');
   const [kraPin, setKraPin] = useState('');
   const [notes, setNotes] = useState('');
-  const [isCredit, setIsCredit] = useState(false);
-  const [creditLimit, setCreditLimit] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -41,8 +39,6 @@ export function CustomerFormDrawer({
     setAltPhone(customer?.altPhone ?? '');
     setKraPin(customer?.kraPin ?? '');
     setNotes(customer?.notes ?? '');
-    setIsCredit(customer?.isCredit ?? false);
-    setCreditLimit(customer?.creditLimit != null ? String(customer.creditLimit) : '');
   }, [open, customer]);
 
   async function handleSubmit(e: FormEvent) {
@@ -56,10 +52,8 @@ export function CustomerFormDrawer({
         altPhone: altPhone || undefined,
         kraPin: kraPin.trim() || undefined,
         notes: notes || undefined,
-        isCredit,
-        creditLimit: toNumber(creditLimit) ?? undefined,
       };
-      if (isEdit && customer) await customersApi.update(customer.id, { ...payload, businessName: businessName || null, phone: phone || null, altPhone: altPhone || null, kraPin: kraPin.trim() || null, notes: notes || null, creditLimit: toNumber(creditLimit) ?? null });
+      if (isEdit && customer) await customersApi.update(customer.id, { ...payload, businessName: businessName || null, phone: phone || null, altPhone: altPhone || null, kraPin: kraPin.trim() || null, notes: notes || null });
       else await customersApi.create(payload);
       toast.success('Customer saved');
       onSaved();
@@ -123,21 +117,6 @@ export function CustomerFormDrawer({
             Notes
           </label>
           <textarea id="customerformdrawer-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-        </div>
-
-        <div className="mt-1 rounded-md border p-3" style={{ borderColor: 'var(--color-border)' }}>
-          <label className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-            <input type="checkbox" checked={isCredit} onChange={(e) => setIsCredit(e.target.checked)} />
-            Credit account
-          </label>
-          {isCredit && (
-            <div className="mt-3">
-              <label htmlFor="customerformdrawer-credit-limit-ksh" className={labelClass} style={labelStyle}>
-                Credit limit (KSh)
-              </label>
-              <NumericInput id="customerformdrawer-credit-limit-ksh" value={creditLimit} onChange={setCreditLimit} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] data-num" style={inputStyle} />
-            </div>
-          )}
         </div>
       </form>
     </Drawer>

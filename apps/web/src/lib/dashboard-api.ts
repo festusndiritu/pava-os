@@ -53,20 +53,6 @@ export interface DashboardSummary {
   lowStockCount?: number;
   outOfStockCount?: number;
 
-  // Money the shop is holding for customers (change they left with it).
-  heldCredit?: { total: number; customerCount: number; oldestDays?: number | null };
-
-  outstandingCredit?: {
-    total: number;
-    customerCount: number;
-    topDebtors: {
-      id: string;
-      name: string;
-      balance: number;
-      overLimit: boolean;
-    }[];
-  };
-
   topProducts?: {
     id: string;
     name: string;

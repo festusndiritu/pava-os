@@ -18,25 +18,6 @@ import { toast } from '../../../components/ui/Toast';
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
-function CreditBadge({ customer }: { customer: Customer }) {
-  if (!customer.isCredit) {
-    return (
-      <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-600)' }}>
-        Cash
-      </span>
-    );
-  }
-  const overLimit = customer.creditLimit != null && customer.creditBalance > customer.creditLimit;
-  return (
-    <span
-      className="rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ backgroundColor: overLimit ? 'var(--color-status-badSoft)' : 'var(--color-status-okSoft)', color: overLimit ? 'var(--color-status-bad)' : 'var(--color-status-ok)' }}
-    >
-      Credit
-    </span>
-  );
-}
-
 export default function CustomersPage() {
   const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
@@ -109,8 +90,8 @@ export default function CustomersPage() {
   }
 
   function exportRows(rows: Customer[], name: string) {
-    const head = ['Name', 'Business', 'Phone', 'Type', 'Credit balance (KSh)', 'Credit limit (KSh)'];
-    const body = rows.map((c) => [c.name, c.businessName, c.phone, c.isCredit ? 'Credit' : 'Cash', c.isCredit ? c.creditBalance : '', c.isCredit ? (c.creditLimit ?? '') : '']);
+    const head = ['Name', 'Business', 'Phone', 'Old balance (KSh)'];
+    const body = rows.map((c) => [c.name, c.businessName, c.phone, c.creditBalance || '']);
     downloadCsv(`${name}-${new Date().toISOString().slice(0, 10)}.csv`, [head, ...body]);
     toast.success(`Exported ${rows.length} customer${rows.length === 1 ? '' : 's'}`);
   }
@@ -145,16 +126,13 @@ export default function CustomersPage() {
       ),
     },
     { id: 'phone', header: 'Phone', sortable: true, cell: (c) => <span style={{ color: 'var(--color-ink-600)' }}>{c.phone ?? '—'}</span> },
-    { id: 'type', header: 'Type', sortable: true, cell: (c) => <CreditBadge customer={c} /> },
     {
       id: 'balance',
-      header: 'Balance',
-      sortable: true,
-      defaultDir: 'desc',
+      header: 'Old balance',
       align: 'right',
       cell: (c) => (
-        <span className="font-medium data-num" style={{ color: 'var(--color-ink-900)' }}>
-          {c.creditBalance < 0 ? <span style={{ color: 'var(--color-status-ok)' }}>{`KSh ${fmtNumber(-c.creditBalance)} credit`}</span> : c.isCredit ? `KSh ${fmtNumber(c.creditBalance)}` : '—'}
+        <span className="font-medium data-num" style={{ color: c.creditBalance > 0 ? 'var(--color-status-warn)' : 'var(--color-ink-900)' }}>
+          {c.creditBalance === 0 ? '—' : c.creditBalance > 0 ? `KSh ${fmtNumber(c.creditBalance)} owed` : `KSh ${fmtNumber(-c.creditBalance)} held`}
         </span>
       ),
     },
@@ -173,21 +151,14 @@ export default function CustomersPage() {
             </p>
           )}
         </div>
-        {c.creditBalance < 0 ? (
-          <p className="shrink-0 font-medium data-num" style={{ color: 'var(--color-status-ok)' }}>
-            KSh {fmtNumber(-c.creditBalance)} credit
+        {c.creditBalance !== 0 && (
+          <p className="shrink-0 text-xs font-medium data-num" style={{ color: 'var(--color-status-warn)' }}>
+            Old balance KSh {fmtNumber(Math.abs(c.creditBalance))}
           </p>
-        ) : (
-          c.isCredit && (
-            <p className="shrink-0 font-medium data-num" style={{ color: 'var(--color-ink-900)' }}>
-              KSh {fmtNumber(c.creditBalance)}
-            </p>
-          )
         )}
       </div>
       <div className="flex items-center justify-between text-sm">
         <span style={{ color: 'var(--color-ink-600)' }}>{c.phone ?? '—'}</span>
-        <CreditBadge customer={c} />
       </div>
     </div>
   );
@@ -217,8 +188,8 @@ export default function CustomersPage() {
     </>
   );
 
-  const owedBySelection = selection.items.filter((c) => c.isCredit && c.creditBalance > 0);
-  const owedTotal = owedBySelection.reduce((sum, c) => sum + c.creditBalance, 0);
+  const owedBySelection = selection.items.filter((c) => c.creditBalance !== 0);
+  const owedTotal = owedBySelection.reduce((sum, c) => sum + Math.abs(c.creditBalance), 0);
 
   const emptyState = (
     <>
@@ -240,7 +211,7 @@ export default function CustomersPage() {
             Customers
           </h1>
           <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Profiles, credit accounts, and outstanding balances.
+            Customer profiles and contact details.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -331,8 +302,8 @@ export default function CustomersPage() {
       {confirmArchive && (
         <ConfirmDialog
           title="Archive this customer?"
-          description={`${confirmArchive.businessName || confirmArchive.name} will drop off the customer list and the POS. Their documents and ledger history are unaffected, and they can be restored any time.${
-            confirmArchive.isCredit && confirmArchive.creditBalance > 0 ? ` They currently owe KSh ${fmtNumber(confirmArchive.creditBalance)}.` : ''
+          description={`${confirmArchive.businessName || confirmArchive.name} will drop off the customer list and the POS. Their documents and history are unaffected, and they can be restored any time.${
+            confirmArchive.creditBalance !== 0 ? ` An old balance of KSh ${fmtNumber(Math.abs(confirmArchive.creditBalance))} is still on file.` : ''
           }`}
           confirmLabel="Archive"
           busy={archiveBusy}
@@ -346,8 +317,8 @@ export default function CustomersPage() {
           title={`${bulkConfirm === 'archive' ? 'Archive' : 'Restore'} ${selection.count} customer${selection.count === 1 ? '' : 's'}?`}
           description={
             bulkConfirm === 'archive'
-              ? `They will drop off the customer list and the POS. Documents and ledger history are unaffected, and they can be restored any time.${
-                  owedBySelection.length > 0 ? ` ${owedBySelection.length} of them still owe money, KSh ${fmtNumber(owedTotal)} in all.` : ''
+              ? `They will drop off the customer list and the POS. Documents and history are unaffected, and they can be restored any time.${
+                  owedBySelection.length > 0 ? ` ${owedBySelection.length} of them still have an old balance on file, KSh ${fmtNumber(owedTotal)} in all.` : ''
                 }`
               : 'They will return to the customer list and the POS.'
           }

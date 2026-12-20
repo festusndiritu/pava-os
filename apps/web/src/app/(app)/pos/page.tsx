@@ -33,7 +33,7 @@ import { documentsApi, type SaleDocument } from '../../../lib/documents-api';
 import { thicknessLabel } from '../../../lib/shape-config';
 import { TransportDialog, type TransportSettings } from '../../../components/pos/TransportDialog';
 import { ReceiptDialog } from '../../../components/pos/ReceiptDialog';
-import { MODES, PaymentDialog, PaymentPanel, QuickCustomerDialog, emptyPayment, resolvePayment, type PaymentDraft } from '../../../components/pos/PaymentPanel';
+import { MODES, PaymentDialog, PaymentPanel, emptyPayment, resolvePayment, type PaymentDraft } from '../../../components/pos/PaymentPanel';
 import { ProductIcon } from '../../../components/pos/ProductIcon';
 import { SuspendOrderDialog, SuspendedOrdersDialog } from '../../../components/pos/SuspendedOrders';
 import { ReturnDialog } from '../../../components/pos/ReturnDialog';
@@ -85,14 +85,10 @@ export default function PosPage() {
   const [customerQuery, setCustomerQuery] = useState('');
   const [customerResults, setCustomerResults] = useState<Customer[]>([]);
   const [selectedCustomer, setSelectedCustomer] = usePersistedState<Customer | null>(till('customer'), null);
-  // Opened when change is to be kept as credit but the sale has no customer yet.
-  const [quickCustomerOpen, setQuickCustomerOpen] = useState(false);
 
   const [payment, setPayment] = useState<PaymentDraft>(emptyPayment);
-  // PAVA's only credit: the customer takes the goods and settles the same day.
+  // The customer takes the goods now and settles the invoice later.
   const [settleLater, setSettleLater] = usePersistedState(till('settleLater'), false);
-  // An earlier unpaid balance the customer is settling together with this sale.
-  const [addBalance, setAddBalance] = usePersistedState(till('addBalance'), false);
   const [sourcing, setSourcing] = usePersistedState<Record<string, Sourcing>>(till('sourcing'), {});
   const [fulfilmentOpen, setFulfilmentOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -306,7 +302,6 @@ export default function PosPage() {
     setSourcing({});
     setFulfilmentOpen(false);
     setSettleLater(false);
-    setAddBalance(false);
     setPayment(emptyPayment);
   }
 
@@ -314,20 +309,11 @@ export default function PosPage() {
   const transportAmount = transport?.amount || 0;
   const estimatedTotal = subtotal + transportAmount;
   const hasCustomer = customerMode === 'existing' && !!selectedCustomer;
-  const creditAvailable = hasCustomer ? Math.max(0, -(selectedCustomer?.creditBalance ?? 0)) : 0;
-  // What the customer still owes from earlier. Never added on its own: the cashier switches it on.
-  const balanceOwed = hasCustomer ? Math.max(0, selectedCustomer?.creditBalance ?? 0) : 0;
-  const balanceAdded = addBalance && !settleLater && cart.length > 0 ? balanceOwed : 0;
-  // The bill plus any earlier balance: what actually gets collected at the till.
-  const collectTotal = Math.max(0, estimatedTotal) + balanceAdded;
-  const paying = resolvePayment(payment, collectTotal, hasCustomer, creditAvailable);
+  const collectTotal = Math.max(0, estimatedTotal);
+  const paying = resolvePayment(payment, collectTotal);
 
   function chooseCustomer(c: Customer | null) {
     setSelectedCustomer(c);
-    setAddBalance(false);
-    // Held credit is never spent on its own: the cashier switches it on in the payment panel. The owner
-    // may want it kept for something else (or paid out), so a new customer always starts with it off.
-    setPayment((p) => ({ ...p, useCredit: false, leaveBalance: false }));
   }
 
   // How much of a line leaves the shop: the operator's decision if there is one (never more than is
@@ -373,15 +359,14 @@ export default function PosPage() {
     setCart((prev) => prev.map((l) => ({ ...l, product: fresh.find((p) => p.id === l.product.id) ?? l.product })));
   }
 
-  // Only a plain walk-in, fully paid sale can be saved offline: anything that needs the customer's account,
-  // credit, a held order or transport maths has to wait for the connection.
+  // Only a plain walk-in, fully paid sale can be saved offline: anything that needs the customer record,
+  // a held order or transport maths has to wait for the connection.
   function offlineBlocker(): string | null {
     if (!user) return 'Sign in again to sell.';
     if (settleLater) return 'Pay-later sales need internet. Take payment now, or wait for the connection.';
     if (hasCustomer) return 'Customer sales need internet. Switch to a walk-in customer to sell now.';
     if (transportAmount > 0) return 'Transport needs internet. Remove it to sell now.';
     if (resumedFromId) return 'A held order needs internet to complete.';
-    if (balanceAdded > 0 || paying.creditApplied > 0 || paying.balanceLeft > 0) return 'Account balances need internet.';
     return null;
   }
 
@@ -404,11 +389,7 @@ export default function PosPage() {
       transportMode: 'NONE',
       roundingAdjustment: 0,
       paymentMethod,
-      changeGiven: paying.changeAction === 'GIVE' ? paying.over : 0,
-      changeToCredit: 0,
-      creditApplied: 0,
-      balanceCollected: 0,
-      balanceLeft: 0,
+      changeGiven: paying.over,
       payments: (tenders ?? [{ method: paying.method ?? 'MPESA', amount: estimatedTotal }]).map((t, i) => ({ id: `${offlineNumber}-${i}`, method: t.method, amount: t.amount })),
       customerName: walkinName || null,
       customer: null,
@@ -458,10 +439,6 @@ export default function PosPage() {
         foldTransportIntoPrices: transport?.fold ?? true,
         paymentMethod: settleLater ? undefined : paying.method,
         payments: settleLater ? undefined : paying.tenders,
-        changeAction: settleLater ? undefined : paying.changeAction,
-        creditApplied: settleLater || paying.creditApplied <= 0 ? undefined : paying.creditApplied,
-        balanceCollected: balanceAdded > 0 ? balanceAdded : undefined,
-        leaveBalance: !settleLater && paying.balanceLeft > 0 ? true : undefined,
         settleLater: settleLater || undefined,
         suspendedFromId: resumedFromId ?? undefined,
       };
@@ -625,16 +602,6 @@ export default function PosPage() {
                 <div className="flex min-h-10 pointer-coarse:min-h-11 items-center justify-between rounded-md border px-3 text-sm" style={inputStyle}>
                   <span className="truncate">
                     {selectedCustomer.businessName || selectedCustomer.name}
-                    {creditAvailable > 0 && (
-                      <span className="data-num ml-2 text-xs" style={{ color: 'var(--color-status-ok)' }}>
-                        {money(creditAvailable)} held
-                      </span>
-                    )}
-                    {balanceOwed > 0 && (
-                      <span className="data-num ml-2 text-xs" style={{ color: 'var(--color-status-warn)' }}>
-                        {money(balanceOwed)} owed
-                      </span>
-                    )}
                   </span>
                   <button type="button" onClick={() => chooseCustomer(null)} aria-label="Clear customer" style={{ color: 'var(--color-ink-600)' }}>
                     <X size={14} strokeWidth={2} />
@@ -794,9 +761,6 @@ export default function PosPage() {
             setSettleLater(false);
           }}
           total={collectTotal}
-          hasCustomer={hasCustomer}
-          creditAvailable={creditAvailable}
-          onNeedCustomer={() => setQuickCustomerOpen(true)}
           disabled={settleLater}
         />
 
@@ -826,37 +790,6 @@ export default function PosPage() {
             {money(Math.max(0, estimatedTotal))}
           </span>
         </div>
-        {!settleLater && balanceOwed > 0 && (
-          <button
-            type="button"
-            aria-pressed={addBalance}
-            onClick={() => setAddBalance((v) => !v)}
-            className="-mt-1 flex min-h-10 pointer-coarse:min-h-11 items-center justify-between gap-3 rounded-md border px-3 text-left text-sm"
-            style={{
-              borderColor: addBalance ? 'var(--color-status-warn)' : 'var(--color-border)',
-              backgroundColor: addBalance ? 'var(--color-status-warnSoft)' : 'transparent',
-              color: addBalance ? 'var(--color-status-warn)' : 'var(--color-ink-600)',
-            }}
-          >
-            <span>
-              Owes earlier
-              <span className="data-num ml-1.5 font-semibold">{money(balanceOwed)}</span>
-            </span>
-            <span className="data-num text-xs font-medium">{addBalance && balanceAdded > 0 ? `Added · collect ${money(collectTotal)}` : 'Add to this order'}</span>
-          </button>
-        )}
-        {!settleLater && paying.balanceLeft > 0 && (
-          <div className="-mt-2 flex items-baseline justify-between text-sm" style={{ color: 'var(--color-status-warn)' }}>
-            <span>Left owing {money(paying.balanceLeft)}</span>
-            <span className="data-num font-medium">To collect {money(paying.due - paying.balanceLeft)}</span>
-          </div>
-        )}
-        {!settleLater && paying.creditApplied > 0 && (
-          <div className="-mt-2 flex items-baseline justify-between text-sm" style={{ color: 'var(--color-status-ok)' }}>
-            <span>Credit used {money(paying.creditApplied)}</span>
-            <span className="data-num font-medium">To collect {money(paying.due)}</span>
-          </div>
-        )}
 
         <button
           type="button"
@@ -1277,9 +1210,6 @@ export default function PosPage() {
           draft={payment}
           onChange={setPayment}
           total={collectTotal}
-          hasCustomer={hasCustomer}
-          creditAvailable={creditAvailable}
-          onNeedCustomer={() => setQuickCustomerOpen(true)}
           onCancel={() => {
             if (payBackup) {
               setPayment(payBackup.payment);
@@ -1288,24 +1218,6 @@ export default function PosPage() {
             setPayOpen(false);
           }}
           onDone={() => setPayOpen(false)}
-        />
-      )}
-
-      {quickCustomerOpen && (
-        <QuickCustomerDialog
-          initialName={walkinName}
-          amount={paying.over > 0 ? paying.over : undefined}
-          onClose={() => {
-            // No account to hold it, so the change goes back to being handed over.
-            setQuickCustomerOpen(false);
-            if (!hasCustomer) setPayment((p) => ({ ...p, changeAction: 'GIVE' }));
-          }}
-          onCreated={(c) => {
-            setCustomerMode('existing');
-            chooseCustomer(c);
-            setQuickCustomerOpen(false);
-            toast.success(`${c.businessName || c.name} added — change will be kept as credit`);
-          }}
         />
       )}
 

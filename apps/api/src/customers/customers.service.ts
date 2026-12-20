@@ -12,16 +12,12 @@ interface CustomerInput {
   altPhone?: string;
   kraPin?: string;
   notes?: string;
-  isCredit?: boolean;
-  creditLimit?: number;
 }
 
 // What a table header can sort customers by (`field:dir`, see parseSort).
 const SORT_FIELDS: Record<string, (dir: SortDir) => object> = {
   name: (d) => ({ name: d }),
   phone: (d) => ({ phone: nullsLast(d) }),
-  type: (d) => ({ isCredit: d }),
-  balance: (d) => ({ creditBalance: d }),
 };
 
 function orderByFor(raw?: string): any[] {
@@ -77,8 +73,6 @@ export class CustomersService {
     return this.prisma.customer.create({ data });
   }
 
-  // Deliberately excludes creditBalance — that field only ever moves via a ledger entry (see
-  // recordPayment/adjustBalance), never a direct PATCH, so it's always explainable (brief §26).
   update(id: string, data: Partial<CustomerInput>) {
     return this.prisma.customer.update({ where: { id }, data });
   }
@@ -139,72 +133,30 @@ export class CustomersService {
     });
   }
 
-  async recordPayment(customerId: string, amount: number, note: string | undefined, createdById: string) {
-    if (amount <= 0) throw new BadRequestException('Payment amount must be positive');
-    const [entry] = await this.prisma.$transaction([
-      this.prisma.customerLedgerEntry.create({
-        data: { customerId, type: LedgerEntryType.PAYMENT, amount: -amount, note, createdById },
-      }),
-      this.prisma.customer.update({ where: { id: customerId }, data: { creditBalance: { decrement: amount } } }),
-    ]);
-    await this.audit.log({ actorId: createdById, action: 'customer.payment_recorded', entityType: 'Customer', entityId: customerId, metadata: { amount } });
-    return entry;
-  }
-
-  // Paying out or clearing credit the shop is holding for a customer. Admin only, always with a
-  // note, and recorded on the ledger and in the audit log — it never touches sales figures.
-  async releaseCredit(
-    customerId: string,
-    input: { amount: number; outcome: 'GIVEN' | 'KEPT'; method?: 'CASH' | 'MPESA'; note: string },
-    actorId: string,
-    actorRole: Role,
-  ) {
-    if (actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can release held credit');
-    if (!Number.isInteger(input.amount) || input.amount <= 0) throw new BadRequestException('Enter a whole amount above zero');
-    if (input.outcome === 'GIVEN' && !input.method) throw new BadRequestException('Choose whether it was given by cash or M-Pesa');
-    await this.findOne(customerId);
-
-    const how =
-      input.outcome === 'GIVEN'
-        ? `Given back to the customer${input.method ? ` by ${input.method === 'MPESA' ? 'M-Pesa' : 'cash'}` : ''}`
-        : 'Cleared from held credit and kept by the owner';
-    const note = `${how} — ${input.note.trim()}`;
+  // Customers no longer have an account with the shop, but an old balance (owed or held) may still sit
+  // on a few of them from before. This is the one way to close it: admin only, with a note, written to
+  // the ledger so the history still adds up to zero, and to the audit log.
+  async clearOldBalance(customerId: string, note: string, actorId: string, actorRole: Role) {
+    if (actorRole !== Role.ADMIN) throw new ForbiddenException('Only an admin can clear an old balance');
+    const customer = await this.findOne(customerId);
+    const balance = customer.creditBalance;
+    if (balance === 0) throw new BadRequestException('This customer has no old balance to clear');
 
     const entry = await this.prisma.$transaction(async (tx) => {
-      // Held credit is a negative balance; this only goes through while that much is still held.
-      const moved = await tx.customer.updateMany({
-        where: { id: customerId, creditBalance: { lte: -input.amount } },
-        data: { creditBalance: { increment: input.amount } },
-      });
-      if (moved.count === 0) throw new BadRequestException('This customer does not have that much credit held');
+      // Only goes through if the balance is still what was seen, so two clicks can't clear it twice.
+      const moved = await tx.customer.updateMany({ where: { id: customerId, creditBalance: balance }, data: { creditBalance: 0 } });
+      if (moved.count === 0) throw new BadRequestException('This balance just changed — reopen the customer and try again');
       return tx.customerLedgerEntry.create({
-        data: { customerId, type: LedgerEntryType.CREDIT_RELEASED, amount: input.amount, note, createdById: actorId },
+        data: { customerId, type: LedgerEntryType.ADJUSTMENT, amount: -balance, note: `Old balance cleared — ${note.trim()}`, createdById: actorId },
       });
     });
     await this.audit.log({
       actorId,
-      action: 'customer.credit_released',
+      action: 'customer.old_balance_cleared',
       entityType: 'Customer',
       entityId: customerId,
-      metadata: { amount: input.amount, outcome: input.outcome, method: input.method, note: input.note },
+      metadata: { balance, note },
     });
-    return entry;
-  }
-
-  async adjustBalance(
-    customerId: string,
-    amount: number,
-    type: 'ADJUSTMENT' | 'OPENING' | 'REFUND' | 'WRITE_OFF',
-    note: string | undefined,
-    createdById: string,
-  ) {
-    const [entry] = await this.prisma.$transaction([
-      this.prisma.customerLedgerEntry.create({
-        data: { customerId, type: type as LedgerEntryType, amount, note, createdById },
-      }),
-      this.prisma.customer.update({ where: { id: customerId }, data: { creditBalance: { increment: amount } } }),
-    ]);
-    await this.audit.log({ actorId: createdById, action: 'customer.balance_adjusted', entityType: 'Customer', entityId: customerId, metadata: { type, amount, note } });
     return entry;
   }
 }

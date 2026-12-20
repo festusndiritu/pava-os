@@ -33,12 +33,6 @@ export interface PosSaleInput {
   roundingIncrement?: number;
   paymentMethod?: PosPaymentMethod;
   payments?: PaymentLine[];
-  changeAction?: 'GIVE' | 'CREDIT';
-  creditApplied?: number;
-  /** An earlier unpaid balance the customer is settling together with this sale. */
-  balanceCollected?: number;
-  /** Paid less than the bill: the rest is left owing on the customer's account. */
-  leaveBalance?: boolean;
   suspendedFromId?: string;
   notes?: string;
 }
@@ -81,7 +75,7 @@ export interface SuspendedOrder {
   id: string;
   customerId: string | null;
   customerName: string | null;
-  customer: { id: string; name: string; businessName: string | null; isCredit: boolean } | null;
+  customer: { id: string; name: string; businessName: string | null } | null;
   createdBy: { name: string };
   notes: string | null;
   transportAmount: number;
@@ -179,6 +173,6 @@ export const posApi = {
   discardSuspended: (id: string) => api.post<{ id: string }>(`/documents/suspended/${id}/discard`),
 
   returnable: (documentId: string) => api.get<ReturnableSale>(`/documents/${documentId}/returnable`),
-  createReturn: (documentId: string, data: { items: { documentItemId: string; qty: number }[]; refundMethod?: 'CASH' | 'MPESA' | 'STORE_CREDIT'; reason?: string }) =>
+  createReturn: (documentId: string, data: { items: { documentItemId: string; qty: number }[]; refundMethod?: 'CASH' | 'MPESA'; reason?: string }) =>
     api.post<SaleReturn>(`/documents/${documentId}/returns`, data),
 };

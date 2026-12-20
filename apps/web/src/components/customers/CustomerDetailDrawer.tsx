@@ -7,7 +7,6 @@ import { ApiError } from '../../lib/api';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { PermanentDeleteDialog } from '../ui/PermanentDeleteDialog';
 import { useAuth } from '../../lib/auth-context';
-import { NumericInput, Select, toNumber } from '../ui/inputs';
 import { Modal } from '../ui/Modal';
 import { toast } from '../ui/Toast';
 import { fmtNumber, money } from '../../lib/format';
@@ -42,7 +41,7 @@ export function CustomerDetailDrawer({
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [ledger, setLedger] = useState<CustomerLedgerEntry[]>([]);
   const [loading, setLoading] = useState(false);
-  const [action, setAction] = useState<'payment' | 'adjustment' | 'release' | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [confirmHardDelete, setConfirmHardDelete] = useState(false);
@@ -95,8 +94,6 @@ export function CustomerDetailDrawer({
 
   if (!customerId) return null;
 
-  const overLimit = customer?.isCredit && customer.creditLimit != null && customer.creditBalance > customer.creditLimit;
-
   return (
     <>
       <Drawer
@@ -111,16 +108,6 @@ export function CustomerDetailDrawer({
                 <button type="button" onClick={() => onEdit(customer)} className="flex-1 rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
                   Edit
                 </button>
-                {customer.isCredit && customer.active && (
-                  <>
-                    <button type="button" onClick={() => setAction('payment')} className="flex-1 rounded-md px-4 py-2 text-sm font-medium text-on-accent" style={{ backgroundColor: 'var(--color-accent)' }}>
-                      Record payment
-                    </button>
-                    <button type="button" onClick={() => setAction('adjustment')} className="flex-1 rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-                      Adjust
-                    </button>
-                  </>
-                )}
               </div>
               <button
                 type="button"
@@ -153,39 +140,22 @@ export function CustomerDetailDrawer({
 
         {customer && !loading && (
           <div className="flex flex-col gap-5">
-            {customer.creditBalance < 0 && (
-              <div className="rounded-md border p-3" style={{ borderColor: 'var(--color-status-ok)', backgroundColor: 'var(--color-status-okSoft)' }}>
-                <p className="text-xs uppercase" style={{ color: 'var(--color-status-ok)' }}>
-                  Credit held for them
+            {customer.creditBalance !== 0 && (
+              <div className="rounded-md border p-3" style={{ borderColor: 'var(--color-status-warn)', backgroundColor: 'var(--color-status-warnSoft)' }}>
+                <p className="text-xs uppercase" style={{ color: 'var(--color-status-warn)' }}>
+                  {customer.creditBalance > 0 ? 'Old balance they owe' : 'Old money held for them'}
                 </p>
-                <p className="mt-0.5 text-lg font-semibold data-num" style={{ color: 'var(--color-status-ok)' }}>
-                  {money(-customer.creditBalance)}
+                <p className="mt-0.5 text-lg font-semibold data-num" style={{ color: 'var(--color-ink-900)' }}>
+                  {money(Math.abs(customer.creditBalance))}
+                </p>
+                <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>
+                  From before the shop stopped giving credit. New sales never add to it.
                 </p>
                 {isAdmin && customer.active && (
-                  <button type="button" onClick={() => setAction('release')} className="mt-2 min-h-9 pointer-coarse:min-h-11 rounded-md border px-3 text-xs font-medium" style={{ borderColor: 'var(--color-status-ok)', color: 'var(--color-status-ok)' }}>
-                    Release credit
+                  <button type="button" onClick={() => setClearing(true)} className="mt-2 min-h-9 pointer-coarse:min-h-11 rounded-md border px-3 text-xs font-medium" style={{ borderColor: 'var(--color-status-warn)', color: 'var(--color-status-warn)' }}>
+                    Clear old balance
                   </button>
                 )}
-              </div>
-            )}
-            {customer.isCredit && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border p-3" style={{ borderColor: overLimit ? 'var(--color-status-bad)' : 'var(--color-border)' }}>
-                  <p className="text-xs uppercase" style={{ color: 'var(--color-ink-600)' }}>
-                    Outstanding balance
-                  </p>
-                  <p className="mt-0.5 text-lg font-semibold data-num" style={{ color: overLimit ? 'var(--color-status-bad)' : 'var(--color-ink-900)' }}>
-                    {money(customer.creditBalance)}
-                  </p>
-                </div>
-                <div className="rounded-md border p-3" style={{ borderColor: 'var(--color-border)' }}>
-                  <p className="text-xs uppercase" style={{ color: 'var(--color-ink-600)' }}>
-                    Credit limit
-                  </p>
-                  <p className="mt-0.5 text-lg font-semibold data-num" style={{ color: 'var(--color-ink-900)' }}>
-                    {customer.creditLimit != null ? money(customer.creditLimit) : '—'}
-                  </p>
-                </div>
               </div>
             )}
 
@@ -196,15 +166,11 @@ export function CustomerDetailDrawer({
               {customer.notes && <p>Notes: {customer.notes}</p>}
             </div>
 
+            {ledger.length > 0 && (
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-900)', letterSpacing: '0.04em' }}>
-                Credit ledger
+                Old account history
               </h3>
-              {ledger.length === 0 && (
-                <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
-                  No ledger entries yet.
-                </p>
-              )}
               <div className="flex flex-col gap-2">
                 {ledger.map((e) => (
                   <div key={e.id} className="flex items-center justify-between rounded-md border px-3 py-2.5" style={{ borderColor: 'var(--color-border)' }}>
@@ -225,29 +191,17 @@ export function CustomerDetailDrawer({
                 ))}
               </div>
             </div>
+            )}
           </div>
         )}
       </Drawer>
 
-      {action === 'release' && customer && (
-        <ReleaseCreditDialog
+      {clearing && customer && (
+        <ClearOldBalanceDialog
           customer={customer}
-          onClose={() => setAction(null)}
+          onClose={() => setClearing(false)}
           onDone={() => {
-            setAction(null);
-            load();
-            onChanged();
-          }}
-        />
-      )}
-
-      {action && action !== 'release' && customer && (
-        <LedgerActionDialog
-          customer={customer}
-          mode={action}
-          onClose={() => setAction(null)}
-          onDone={() => {
-            setAction(null);
+            setClearing(false);
             load();
             onChanged();
           }}
@@ -257,8 +211,8 @@ export function CustomerDetailDrawer({
       {confirmArchive && customer && (
         <ConfirmDialog
           title="Archive this customer?"
-          description={`${customer.businessName || customer.name} will drop off the customer list and the POS. Their documents and ledger history are unaffected, and they can be restored any time.${
-            customer.isCredit && customer.creditBalance > 0 ? ` They currently owe KSh ${fmtNumber(customer.creditBalance)}.` : ''
+          description={`${customer.businessName || customer.name} will drop off the customer list and the POS. Their documents and history are unaffected, and they can be restored any time.${
+            customer.creditBalance !== 0 ? ` An old balance of KSh ${fmtNumber(Math.abs(customer.creditBalance))} is still on file.` : ''
           }`}
           confirmLabel="Archive"
           busy={archiving}
@@ -285,166 +239,48 @@ export function CustomerDetailDrawer({
   );
 }
 
-function LedgerActionDialog({
-  customer,
-  mode,
-  onClose,
-  onDone,
-}: {
-  customer: Customer;
-  mode: 'payment' | 'adjustment';
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const [amount, setAmount] = useState('');
-  const [type, setType] = useState<'ADJUSTMENT' | 'OPENING' | 'REFUND' | 'WRITE_OFF'>('ADJUSTMENT');
+// Closes an old balance left from before the shop stopped giving credit. Admin only, always with a note.
+function ClearOldBalanceDialog({ customer, onClose, onDone }: { customer: Customer; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function submit() {
-    const value = toNumber(amount);
-    if (!value) {
-      toast.error(mode === 'adjustment' ? 'Enter an amount' : 'Enter the amount received');
-      return;
-    }
+    if (note.trim().length < 3) return toast.error('Say why it is being cleared');
     setSaving(true);
     try {
-      if (mode === 'payment') {
-        await customersApi.recordPayment(customer.id, value, note || undefined);
-      } else {
-        await customersApi.adjustBalance(customer.id, value, type, note || undefined);
-      }
-      toast.success(mode === 'payment' ? 'Payment recorded' : 'Balance adjusted');
+      await customersApi.clearOldBalance(customer.id, note.trim());
+      toast.success('Old balance cleared');
       onDone();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't save");
-    } finally {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't clear the balance");
       setSaving(false);
     }
   }
 
   return (
-    <Modal onClose={onClose} placement="center" dismissOnBackdrop={false} label={mode === 'payment' ? 'Record payment' : 'Adjust balance'} className="max-w-sm p-5">
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-          {mode === 'payment' ? `Record payment — ${customer.name}` : `Adjust balance — ${customer.name}`}
-        </h3>
-        <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>
-          Current balance: {money(customer.creditBalance)}
-        </p>
-
-        <div className="mt-4 flex flex-col gap-3">
-          {mode === 'adjustment' && (
-            <Select
-              aria-label="Entry type"
-              value={type}
-              onChange={(v) => setType(v as typeof type)}
-              options={[
-                { value: 'ADJUSTMENT', label: 'Adjustment' },
-                { value: 'OPENING', label: 'Opening balance' },
-                { value: 'REFUND', label: 'Refund' },
-                { value: 'WRITE_OFF', label: 'Write-off' },
-              ]}
-              style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
-            />
-          )}
-          <NumericInput
-            allowNegative={mode === 'adjustment'}
-            value={amount}
-            onChange={setAmount}
-            placeholder={mode === 'adjustment' ? 'Amount (negative reduces balance)' : 'Amount received'}
-            className="w-full rounded-md border px-3 py-2 text-sm data-num"
-            style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
-          />
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Note"
-            className="w-full rounded-md border px-3 py-2 text-sm"
-            style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
-          />
-
-          <div className="mt-1 flex gap-2">
-            <button type="button" onClick={onClose} className="flex-1 rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-              Cancel
-            </button>
-            <button type="button" onClick={submit} disabled={saving || !amount} className="flex-1 rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
-              {saving ? 'Saving…' : 'Save'}
-            </button>
-          </div>
-        </div>
-    </Modal>
-  );
-}
-// Paying out or clearing credit the shop is holding. Admin only; always with a note of what happened.
-function ReleaseCreditDialog({ customer, onClose, onDone }: { customer: Customer; onClose: () => void; onDone: () => void }) {
-  const held = -customer.creditBalance;
-  const [amount, setAmount] = useState(String(held));
-  const [outcome, setOutcome] = useState<'GIVEN' | 'KEPT'>('GIVEN');
-  const [method, setMethod] = useState<'CASH' | 'MPESA'>('CASH');
-  const [note, setNote] = useState('');
-  const [saving, setSaving] = useState(false);
-  const value = toNumber(amount);
-  const problem = !value ? 'Enter an amount' : value > held ? `Only ${money(held)} is held` : note.trim().length < 3 ? 'Write what happened' : null;
-  const border = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
-
-  async function submit() {
-    if (problem) {
-      toast.error(problem);
-      return;
-    }
-    setSaving(true);
-    try {
-      await customersApi.releaseCredit(customer.id, { amount: value, outcome, method: outcome === 'GIVEN' ? method : undefined, note: note.trim() });
-      toast.success('Credit released');
-      onDone();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Couldn't release the credit");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal onClose={onClose} placement="center" dismissOnBackdrop={false} label="Release held credit" className="max-w-sm p-5">
+    <Modal onClose={onClose} placement="center" dismissOnBackdrop={false} label="Clear old balance" className="max-w-sm p-5">
       <h3 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        Release credit — {customer.name}
+        Clear old balance — {customer.name}
       </h3>
       <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>
-        Held for them: {money(held)}. This is not a sale and does not count as shop income.
+        {customer.creditBalance > 0 ? `KSh ${fmtNumber(customer.creditBalance)} owed` : `KSh ${fmtNumber(-customer.creditBalance)} held`} is set to zero. It is recorded in their history and the audit log, and never counts as a sale.
       </p>
-      <div className="mt-4 flex flex-col gap-3">
-        <Select
-          aria-label="What happens to it"
-          value={outcome}
-          onChange={(v) => setOutcome(v as 'GIVEN' | 'KEPT')}
-          options={[
-            { value: 'GIVEN', label: 'Given to the customer' },
-            { value: 'KEPT', label: 'Cleared — kept by me' },
-          ]}
-          style={border}
-        />
-        {outcome === 'GIVEN' && (
-          <Select
-            aria-label="How it was given"
-            value={method}
-            onChange={(v) => setMethod(v as 'CASH' | 'MPESA')}
-            options={[
-              { value: 'CASH', label: 'Cash' },
-              { value: 'MPESA', label: 'M-Pesa' },
-            ]}
-            style={border}
-          />
-        )}
-        <NumericInput value={amount} onChange={setAmount} placeholder="Amount" aria-label="Amount to release" className="w-full rounded-md border px-3 py-2 text-sm data-num" style={border} />
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="What happened (required)" aria-label="What happened" className="w-full rounded-md border px-3 py-2 text-sm" style={border} />
-        <div className="mt-1 flex gap-2">
-          <button type="button" onClick={onClose} className="flex-1 rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-            Cancel
-          </button>
-          <button type="button" onClick={submit} disabled={saving} className="flex-1 rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
-            {saving ? 'Saving…' : 'Release'}
-          </button>
-        </div>
+      <textarea
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        rows={3}
+        placeholder="Why (e.g. written off, paid back in cash)"
+        aria-label="Reason"
+        className="mt-3 w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+        style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
+      />
+      <div className="mt-4 flex gap-2">
+        <button type="button" onClick={onClose} className="min-h-11 flex-1 rounded-md border px-4 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+          Cancel
+        </button>
+        <button type="button" disabled={saving} onClick={submit} className="min-h-11 flex-1 rounded-md px-4 text-sm font-semibold text-on-accent disabled:opacity-50" style={{ backgroundColor: 'var(--color-accent)' }}>
+          {saving ? 'Clearing…' : 'Clear balance'}
+        </button>
       </div>
     </Modal>
   );

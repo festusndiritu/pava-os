@@ -1,7 +1,7 @@
 import { ArrayMinSize, IsArray, IsIn, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
-const REFUND_METHODS = ['CASH', 'MPESA', 'STORE_CREDIT'] as const;
+const REFUND_METHODS = ['CASH', 'MPESA'] as const;
 
 export class ReturnItemDto {
   @IsString()

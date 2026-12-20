@@ -257,7 +257,7 @@ export function EditRequestCard({
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const [settlement, setSettlement] = useState<'CASH' | 'MPESA' | 'CREDIT'>('CASH');
+  const [settlement, setSettlement] = useState<'CASH' | 'MPESA'>('CASH');
   const [shortfalls, setShortfalls] = useState<StockShortfall[] | null>(null);
   const [source, setSource] = useState('');
   // Lines the admin can split between the shelf and elsewhere, and how much each takes from the shelf.
@@ -359,7 +359,7 @@ export function EditRequestCard({
           {paid && diff !== 0 && (
             <div className="flex items-center gap-2 text-xs" style={muted}>
               {diff > 0 ? 'Collected by' : 'Given back by'}
-              {(diff > 0 ? (['CASH', 'MPESA'] as const) : (['CASH', 'MPESA', 'CREDIT'] as const)).map((m) => (
+              {(['CASH', 'MPESA'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -370,7 +370,7 @@ export function EditRequestCard({
                     color: settlement === m ? 'var(--color-accent)' : 'var(--color-ink-600)',
                   }}
                 >
-                  {m === 'MPESA' ? 'M-Pesa' : m === 'CASH' ? 'Cash' : 'Customer credit'}
+                  {m === 'MPESA' ? 'M-Pesa' : 'Cash'}
                 </button>
               ))}
             </div>

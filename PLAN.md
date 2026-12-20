@@ -203,3 +203,9 @@ paying one of the invoices directly lowers the merged balance. The invoices are
 locked (no cancel, edit request, return or discount) until *Unmerge*, which
 releases them with payments kept and cancels the merged document. Selecting
 invoices on the Invoices screen offers *Merge selected*.
+
+**Customer credit removed (follow-up).** The till, returns, approved edits,
+customers and dashboard no longer create or use account balances, held credit,
+change-as-credit or "leave balance owing". Mark paid is gone (use Record
+payment). Database columns and ledger rows are kept so old history still shows;
+an admin can zero a leftover balance with *Clear old balance*.

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DocumentStatus, DocumentType, LedgerEntryType, PaymentMethod } from '../../generated/prisma/client.js';
+import { DocumentStatus, DocumentType, PaymentMethod } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -126,14 +126,9 @@ export class ReturnsService {
     });
     const total = returnLines.reduce((sum, l) => sum + l.lineTotal, 0);
 
-    // An account sale is refunded to the customer's ledger, not out of the till; a cash/M-Pesa sale
-    // is refunded by the same route it was paid.
-    const onAccount = snapshot.paymentMethod === PaymentMethod.CREDIT;
-    // A mixed sale has no single route back, so default to cash unless told.
-    const paidBy = snapshot.paymentMethod === PaymentMethod.MIXED ? null : (snapshot.paymentMethod as PaymentMethod | null);
-    const toCredit = !onAccount && (input.refundMethod === PaymentMethod.STORE_CREDIT || snapshot.paymentMethod === PaymentMethod.STORE_CREDIT);
-    if (toCredit && !snapshot.customerId) throw new BadRequestException('There is no customer on this sale to hold the refund as credit');
-    const refundMethod = onAccount ? null : toCredit ? PaymentMethod.STORE_CREDIT : ((input.refundMethod as PaymentMethod) ?? paidBy ?? PaymentMethod.CASH);
+    // Refunded by the route the sale was paid; a mixed (or older account) sale has no single way back, so cash unless told.
+    const paidBy = snapshot.paymentMethod === PaymentMethod.CASH || snapshot.paymentMethod === PaymentMethod.MPESA ? (snapshot.paymentMethod as PaymentMethod) : null;
+    const refundMethod = (input.refundMethod as PaymentMethod) ?? paidBy ?? PaymentMethod.CASH;
 
     const created = await this.prisma.$transaction(async (tx) => {
       const returnNumber = await this.settings.nextNumber('RETURN', tx);
@@ -153,37 +148,6 @@ export class ReturnsService {
       for (const line of returnLines) {
         if (!line.productId || line.restockedQty <= 0) continue;
         await this.inventory.restock(line.productId, line.restockedQty, actorId, `Return ${returnNumber}`, tx);
-      }
-
-      if (onAccount) {
-        const doc = await tx.document.findUnique({ where: { id: documentId }, include: { customer: true } });
-        if (doc?.customerId && doc.customer?.isCredit) {
-          await tx.customerLedgerEntry.create({
-            data: {
-              customerId: doc.customerId,
-              type: LedgerEntryType.REFUND,
-              amount: -total,
-              documentId,
-              note: `Return ${returnNumber}`,
-              createdById: actorId,
-            },
-          });
-          await tx.customer.update({ where: { id: doc.customerId }, data: { creditBalance: { decrement: total } } });
-        }
-      }
-
-      if (toCredit && snapshot.customerId) {
-        await tx.customerLedgerEntry.create({
-          data: {
-            customerId: snapshot.customerId,
-            type: LedgerEntryType.REFUND,
-            amount: -total,
-            documentId,
-            note: `Return ${returnNumber} kept as credit`,
-            createdById: actorId,
-          },
-        });
-        await tx.customer.update({ where: { id: snapshot.customerId }, data: { creditBalance: { decrement: total } } });
       }
 
       return record;

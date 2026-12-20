@@ -177,14 +177,12 @@ export const documentsApi = {
   unmerge: (id: string) => api.post<SaleDocument>(`/documents/${id}/unmerge`),
   /** A part (or the final) payment; the invoice closes itself once nothing is owing. */
   recordPayment: (id: string, body: { payments: PaymentLine[]; discount?: number }) => api.post<SaleDocument>(`/documents/${id}/payments`, body),
-  markPaid: (id: string, opts: { paymentMethod?: 'CASH' | 'MPESA'; payments?: PaymentLine[]; changeAction?: 'GIVE' | 'CREDIT'; discount?: number; leaveBalance?: boolean } = {}) =>
-    api.post<SaleDocument>(`/documents/${id}/mark-paid`, opts),
   // Only a cancelled quote that was never invoiced can be deleted.
   deleteQuote: (id: string) => api.delete<{ id: string }>(`/documents/${id}`),
   requestEdit: (id: string, data: EditRequestInput) => api.post<EditRequest>(`/documents/${id}/edit-requests`, data),
   editRequestsFor: (id: string) => api.get<EditRequest[]>(`/documents/${id}/edit-requests`),
   listEditRequests: (status?: EditRequestStatus) => api.get<EditRequest[]>(`/documents/edit-requests${status ? `?status=${status}` : ''}`),
-  approveEdit: (requestId: string, opts: { note?: string; settlement?: 'CASH' | 'MPESA' | 'CREDIT'; allowShortfall?: boolean; supplierSource?: string; fulfilment?: { index: number; stockQty: number }[] } = {}) =>
+  approveEdit: (requestId: string, opts: { note?: string; settlement?: 'CASH' | 'MPESA'; allowShortfall?: boolean; supplierSource?: string; fulfilment?: { index: number; stockQty: number }[] } = {}) =>
     api.post<SaleDocument>(`/documents/edit-requests/${requestId}/approve`, opts),
   rejectEdit: (requestId: string, opts: { note?: string } = {}) => api.post<EditRequest>(`/documents/edit-requests/${requestId}/reject`, opts),
   cancel: (id: string) => api.post<SaleDocument>(`/documents/${id}/cancel`),
