@@ -24,6 +24,15 @@ export class DocumentEditsService {
     return d?.receiptNumber ?? d?.invoiceNumber ?? 'a sale';
   }
 
+  // An invoice that has taken payments can be edited up, or down to something still above what was paid.
+  private assertAbovePaid(doc: { status: DocumentStatus; payments: { amount: number }[] }, newTotal: number) {
+    if (doc.status !== DocumentStatus.INVOICED) return;
+    const paid = doc.payments.reduce((sum, p) => sum + p.amount, 0);
+    if (paid > 0 && newTotal <= paid) {
+      throw new BadRequestException(`KSh ${paid} has already been paid on this invoice, so its total has to stay above that`);
+    }
+  }
+
   // Why a document can't be corrected at all.
   private async assertEditable(id: string) {
     const doc = await this.documents.findOne(id);
@@ -56,6 +65,7 @@ export class DocumentEditsService {
     // Priced by the same rules as a new sale — including the requester's own discount limit — so
     // the proposed total is exactly what approval applies.
     const priced = await this.documents.priceQuoteInput(actorId, actorRole, { ...input, discount: doc.discount });
+    this.assertAbovePaid(doc, priced.total);
     const sourcingChanged = (input.lineSourcing ?? []).some((c) => {
       const old = doc.items.find((i) => i.id === input.items[c.index]?.itemId);
       return old && c.stockQty !== (old.stockQty ?? old.qty);
@@ -170,6 +180,7 @@ export class DocumentEditsService {
       throw new BadRequestException('Prices or rounding settings changed since this was requested — reject it and ask for a fresh request');
     }
 
+    this.assertAbovePaid(doc, priced.total);
     const diff = priced.total - doc.total;
     const settlement = input.settlement as Settlement | undefined;
     if (doc.status === DocumentStatus.PAID && diff !== 0) {

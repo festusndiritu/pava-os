@@ -77,7 +77,7 @@ export function ThermalDocument({
 
       <div style={{ borderTop: RULE, margin: '10px 0' }} />
 
-      {vm.isDeliveryNote ? <DeliveryNoteBody vm={vm} /> : <PricedBody vm={vm} />}
+      {vm.slip ? <SlipBody vm={vm} /> : vm.isDeliveryNote ? <DeliveryNoteBody vm={vm} /> : <PricedBody vm={vm} />}
 
       {vm.letterhead.footerText && (
         <>
@@ -90,6 +90,28 @@ export function ThermalDocument({
 
   if (variant === 'print') return mounted ? createPortal(doc, document.body) : null;
   return doc;
+}
+
+/** One payment taken on an invoice: not a receipt, just proof of what was handed over. */
+function SlipBody({ vm }: { vm: DocumentViewModel }) {
+  const slip = vm.slip!;
+  const row = (label: string, value: string, bold = false) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: bold ? 700 : 400 }}>
+      <span>{label}</span>
+      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</span>
+    </div>
+  );
+  return (
+    <>
+      <p style={{ textAlign: 'center', color: MUTED, marginBottom: '8px' }}>For invoice {slip.invoiceNumber}</p>
+      {row('Invoice total', money(slip.invoiceTotal))}
+      {row(`Paid now (${slip.methodLabel})`, money(slip.amount), true)}
+      {row('Paid to date', money(slip.paidToDate))}
+      <div style={{ borderTop: RULE, margin: '10px 0' }} />
+      {slip.balanceAfter > 0 ? row('BALANCE DUE', money(slip.balanceAfter), true) : <p style={{ textAlign: 'center', fontWeight: 700 }}>PAID IN FULL</p>}
+      {vm.issuedByName && <p style={{ marginTop: '8px', textAlign: 'center', color: MUTED }}>Served by {vm.issuedByName}</p>}
+    </>
+  );
 }
 
 function PricedBody({ vm }: { vm: DocumentViewModel }) {

@@ -8,7 +8,7 @@ import { useAuth } from '../../lib/auth-context';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { EditRequestCard, EditRequestDialog } from './EditRequests';
 import { settingsApi, type BusinessSettings } from '../../lib/settings-api';
-import { buildDocumentViewModel } from '../../lib/document-view-model';
+import { buildDocumentViewModel, buildPaymentSlipViewModel } from '../../lib/document-view-model';
 import { ThermalDocument } from './ThermalDocument';
 import { shareNotice } from '../../lib/pdf';
 import { printReceipt } from '../../lib/print-receipt';
@@ -75,6 +75,9 @@ export function DocumentDetailDrawer({
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
   // Thermal is the only print format here now — the A4 off-screen sheet and its Print button were dropped.
   const [printTick, setPrintTick] = useState(0);
+  // Which payment's slip to print; null prints the document itself.
+  const [slipId, setSlipId] = useState<string | null>(null);
+  const printVm = () => (doc ? (slipId ? buildPaymentSlipViewModel(doc, settings, slipId) : null) ?? buildDocumentViewModel(doc, settings) : null);
 
   useEffect(() => {
     settingsApi.get().then(setSettings).catch(() => {});
@@ -85,7 +88,7 @@ export function DocumentDetailDrawer({
   // nothing either way.
   useEffect(() => {
     if (printTick === 0 || !doc) return;
-    const id = requestAnimationFrame(() => printReceipt(buildDocumentViewModel(doc, settings)));
+    const id = requestAnimationFrame(() => printReceipt(printVm()!));
     return () => cancelAnimationFrame(id);
   }, [printTick]);
 
@@ -210,7 +213,7 @@ export function DocumentDetailDrawer({
   return (
     <>
       {/* Rendered as a sibling of the Drawer, not inside it — the Drawer's panel sits inside a fixed, absolutely-positioned overlay, and printing from inside that positioned ancestor is what offsets the thermal output (see ReceiptDialog.tsx for the same fix). */}
-      {doc && !deliveryNoteOpen && <ThermalDocument vm={buildDocumentViewModel(doc, settings)} variant="print" />}
+      {doc && !deliveryNoteOpen && <ThermalDocument vm={printVm()!} variant="print" />}
       <Drawer
         open
         onClose={onClose}
@@ -337,7 +340,7 @@ export function DocumentDetailDrawer({
                   </button>
                 )}
                 {!mobile && (
-                  <button type="button" onClick={() => setPrintTick((t) => t + 1)} className="flex flex-1 items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+                  <button type="button" onClick={() => { setSlipId(null); setPrintTick((t) => t + 1); }} className="flex flex-1 items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
                     <Receipt size={14} strokeWidth={2} />
                     Print
                   </button>
@@ -565,7 +568,14 @@ export function DocumentDetailDrawer({
               <div className="flex flex-col gap-0.5">
                 <p className="font-medium" style={{ color: 'var(--color-ink-900)' }}>Payments so far</p>
                 {doc.payments.map((p) => (
-                  <p key={p.id}>{p.createdAt ? `${fmtDate(p.createdAt)} · ` : ''}{p.method === 'MPESA' ? 'M-Pesa' : 'Cash'} {money(p.amount)}</p>
+                  <p key={p.id} className="flex items-center justify-between gap-2">
+                    <span>{p.createdAt ? `${fmtDate(p.createdAt)} · ` : ''}{p.method === 'MPESA' ? 'M-Pesa' : 'Cash'} {money(p.amount)}</span>
+                    {!mobile && (
+                      <button type="button" onClick={() => { setSlipId(p.id); setPrintTick((t) => t + 1); }} className="text-xs font-medium underline" style={{ color: 'var(--color-accent)' }}>
+                        Print slip
+                      </button>
+                    )}
+                  </p>
                 ))}
               </div>
             )}

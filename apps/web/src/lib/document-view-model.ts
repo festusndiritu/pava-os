@@ -91,6 +91,16 @@ export interface DocumentViewModel {
   isUnpaid: boolean;
 
   notes: string | null;
+
+  /** Set only on a payment slip: one payment taken against an invoice. */
+  slip: {
+    invoiceNumber: string;
+    invoiceTotal: number;
+    amount: number;
+    methodLabel: string;
+    paidToDate: number;
+    balanceAfter: number;
+  } | null;
 }
 
 export interface DocumentViewModelSource {
@@ -189,6 +199,7 @@ function buildFromSource(source: DocumentViewModelSource, settings: BusinessSett
     isUnpaid: source.status === 'INVOICED' || (source.status === 'MERGED' && parts.reduce((sum, p) => sum + p.amount, 0) < source.total),
 
     notes: source.notes,
+    slip: null,
   };
 }
 
@@ -365,4 +376,30 @@ export interface PosSaleResultLike {
   customer: { name: string; businessName: string | null; phone?: string | null; kraPin?: string | null } | null;
   items: { id: string; description: string; qty: number; unitPrice: number; lineTotal: number }[];
   createdAt: string;
+}
+
+/** A small slip for one payment on an invoice: what was paid now, what has been paid, what is still owing. */
+export function buildPaymentSlipViewModel(doc: SaleDocument, settings: BusinessSettings | null, paymentId: string): DocumentViewModel | null {
+  const ordered = [...(doc.payments ?? [])].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
+  const at = ordered.findIndex((p) => p.id === paymentId);
+  if (at < 0) return null;
+  const payment = ordered[at];
+  const paidToDate = ordered.slice(0, at + 1).reduce((sum, p) => sum + p.amount, 0);
+  const base = buildDocumentViewModel(doc, settings);
+  return {
+    ...base,
+    title: 'Payment received',
+    createdAt: payment.createdAt ?? base.createdAt,
+    items: [],
+    isUnpaid: false,
+    owingNote: null,
+    slip: {
+      invoiceNumber: doc.invoiceNumber ?? base.number,
+      invoiceTotal: doc.total,
+      amount: payment.amount,
+      methodLabel: PAYMENT_LABEL[payment.method] ?? payment.method,
+      paidToDate,
+      balanceAfter: Math.max(0, doc.total - paidToDate),
+    },
+  };
 }
