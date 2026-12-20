@@ -143,11 +143,11 @@ export function StatCard({
         </p>
         {href && <ArrowUpRight size={13} strokeWidth={1.8} className="ml-auto shrink-0 opacity-30 transition-opacity group-hover:opacity-80" />}
       </div>
-      <p className="data-num mt-2.5 truncate text-xl font-semibold sm:text-2xl" style={{ color: 'var(--color-ink-900)' }}>
+      <p className="data-num mt-2.5 break-words text-xl font-semibold sm:text-2xl" style={{ color: 'var(--color-ink-900)' }}>
         {value}
       </p>
       {sub && (
-        <p className="mt-0.5 break-words text-xs sm:truncate" style={{ color: 'var(--color-ink-600)' }}>
+        <p className="mt-0.5 break-words text-xs" style={{ color: 'var(--color-ink-600)' }}>
           {sub}
         </p>
       )}
@@ -199,7 +199,7 @@ export function ListRow({
           </p>
         )}
       </div>
-      <span className="data-num shrink-0 text-sm font-medium" style={{ color: valueTone ?? 'var(--color-ink-900)' }}>
+      <span className="data-num shrink-0 whitespace-nowrap text-sm font-medium" style={{ color: valueTone ?? 'var(--color-ink-900)' }}>
         {value}
       </span>
       {action}

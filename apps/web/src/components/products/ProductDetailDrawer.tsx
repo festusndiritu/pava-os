@@ -76,7 +76,7 @@ function Detail({ label, value }: { label: string; value: string }) {
       <dt className="text-xs uppercase" style={{ color: 'var(--color-ink-600)' }}>
         {label}
       </dt>
-      <dd className="mt-0.5 truncate text-sm" title={value} style={{ color: 'var(--color-ink-900)' }}>
+      <dd className="mt-0.5 break-words text-sm" style={{ color: 'var(--color-ink-900)' }}>
         {value}
       </dd>
     </div>
