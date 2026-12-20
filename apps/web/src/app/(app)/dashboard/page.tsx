@@ -38,10 +38,10 @@ const SALE_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' |
 // Written out in full so Tailwind can see every class.
 const STAT_GRID: Record<number, string> = {
   1: 'grid-cols-1',
-  2: 'grid-cols-1 min-[420px]:grid-cols-2',
-  3: 'grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3',
-  4: 'grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-4',
-  5: 'grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-5',
+  2: 'grid-cols-1 sm:grid-cols-2',
+  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
+  4: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
+  5: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-5',
 };
 
 /** Refetch when the tab regains focus, but only if the data is older than this. */
@@ -168,7 +168,7 @@ export default function DashboardPage() {
 
       {loading && (
         <>
-          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[...Array(4)].map((_, i) => (
               <Skeleton key={i} className="h-28" />
             ))}

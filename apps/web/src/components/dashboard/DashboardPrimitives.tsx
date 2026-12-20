@@ -147,7 +147,7 @@ export function StatCard({
         {value}
       </p>
       {sub && (
-        <p className="mt-0.5 truncate text-xs" style={{ color: 'var(--color-ink-600)' }}>
+        <p className="mt-0.5 break-words text-xs sm:truncate" style={{ color: 'var(--color-ink-600)' }}>
           {sub}
         </p>
       )}

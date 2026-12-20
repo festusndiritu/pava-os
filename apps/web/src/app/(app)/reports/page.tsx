@@ -267,7 +267,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Settled sales" value={money(settledTotal)} sub={`${settled.length} ${plural(settled.length, 'document')}`} icon={FileBarChart} />
         <StatCard
           label="Still unpaid"

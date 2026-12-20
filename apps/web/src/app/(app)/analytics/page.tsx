@@ -132,7 +132,7 @@ export default function AnalyticsPage() {
       )}
 
       {!data && !error && (
-        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-28 animate-pulse rounded-lg" style={{ backgroundColor: 'var(--color-border)' }} />
           ))}
@@ -141,7 +141,7 @@ export default function AnalyticsPage() {
 
       {o && (
         <>
-          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Revenue"
               value={money(o.revenue)}
