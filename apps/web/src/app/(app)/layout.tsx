@@ -12,6 +12,7 @@ import { Topbar } from '../../components/shell/Topbar';
 import { IdleWarningDialog } from '../../components/shell/IdleWarningDialog';
 import { rememberPath } from '../../lib/home-path';
 import { PushSync } from '../../components/shell/PushSync';
+import { LiveConnection } from '../../components/shell/LiveConnection';
 import { usePersistedState } from '../../lib/use-persisted-state';
 import { useMediaQuery } from '../../lib/use-media-query';
 
@@ -140,6 +141,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       <IdleWarningDialog />
       <PushSync />
+      <LiveConnection />
     </div>
   );
 }

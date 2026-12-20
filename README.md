@@ -110,6 +110,7 @@ cloning and after every schema change.
 | --- | --- | --- |
 | `DATABASE_URL` | Runtime connection string. Pooled URL if you use a pooler. | required |
 | `DIRECT_URL` | Direct, non-pooled URL used only by `prisma migrate`. Falls back to `DATABASE_URL`. | unset |
+| `LIVE_DATABASE_URL` | Direct connection the live-updates listener holds open (`LISTEN`). Never a pooler. Falls back to `DIRECT_URL`, then `DATABASE_URL`. | unset |
 | `DB_POOL_MAX` | Maximum pooled connections held by the API. | `5` |
 | `JWT_SECRET` | Signs access tokens. Use a long random value. | required |
 | `JWT_ACCESS_TOKEN_TTL` | Access token lifetime. | `15m` |
@@ -194,6 +195,41 @@ database traffic (see [Deployment](#deployment)).
 
 Do not reintroduce fixed-interval polling (`setInterval`) that touches the
 database. Schedule to a specific time or react to an event instead.
+
+### Live updates
+
+A change committed in the database reaches every open screen without a reload.
+
+1. Statement-level triggers (migration `live_change_notifications`) call
+   `pg_notify('pava_changes', <table>)` after any insert, update or delete on the
+   sales, stock, customer, contact, lead and expense tables. Postgres delivers
+   the notification only when the transaction commits.
+2. `LiveService` (`apps/api/src/live`) keeps one dedicated connection on `LISTEN`.
+   It merges bursts (150 ms), clears the reorder plan memo when stock-related
+   tables change, and reconnects with backoff, treating everything as changed
+   afterwards. This connection must be direct, never through a pooler.
+3. `GET /live/stream` is a server-sent-events stream, one per open tab. It sends
+   `change` signals (filtered to the tables the person's modules may see) and
+   `snapshot` results for the live queries the tab asked for with
+   `PUT /live/subscriptions`. A live query (today: `dashboard`) is a named server
+   function; it is worked out once per role-and-permissions, shared by everyone
+   who sees the same thing, re-run when its tables change (and when the business
+   day rolls over), and only sent when the result differs.
+4. The stream never renews a session. Every minute the API re-checks each open
+   stream's session with the rules `/auth/refresh` applies (revoked, expired,
+   idle, user switched off) and closes it if it fails; permission changes made by
+   an admin take effect on an open stream within that minute. A stream is refused
+   up front when its session has already ended.
+5. On the web, `lib/live.ts` holds the single stream per tab. `useLive(name)`
+   returns a pushed result (the dashboard); `useServerTable({ live: [...] })`
+   refreshes the page of a list quietly when one of its tables changes (a refetch
+   of that one page, because a sorted, filtered, paged list cannot be patched in
+   the browser). If the stream delivers nothing for 6 s the dashboard loads once
+   the ordinary way and says "Not live".
+
+Behind a reverse proxy the stream needs response buffering off (the API sends
+`X-Accel-Buffering: no`; Traefik/Dokploy needs nothing more). A heartbeat every
+25 s keeps idle-timeout proxies from cutting it.
 
 ### Reorder planning
 

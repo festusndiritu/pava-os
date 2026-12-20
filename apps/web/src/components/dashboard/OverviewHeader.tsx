@@ -15,12 +15,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { ModuleKey } from '../../lib/constants';
+import { useEffect, useState } from 'react';
 import type { DashboardSummary } from '../../lib/dashboard-api';
+import type { LiveStatus } from '../../lib/live';
 import {
   attentionItems,
   firstName,
   greetingFor,
-  timeAgo,
   type AttentionItem,
 } from './dashboard-derive';
 import { Skeleton, toneColors } from './DashboardPrimitives';
@@ -126,40 +127,78 @@ function AttentionChip({
   );
 }
 
-function Freshness({
-  updatedAt,
-  now,
-  refreshing,
-  hasError,
-  onRefresh,
-}: {
-  updatedAt: number | null;
-  now: number;
-  refreshing: boolean;
-  hasError: boolean;
-  onRefresh: () => void;
-}) {
-  if (updatedAt == null && !hasError) return null;
+/** Re-renders once a minute so the greeting and date turn over at noon, evening and midnight. */
+function useMinuteClock() {
+  const [now, setNow] = useState(() => new Date());
 
-  const label = hasError ? "Couldn't refresh" : `Updated ${timeAgo(updatedAt ?? now, now)}`;
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return now;
+}
+
+/**
+ * Whether what is on screen is being kept current. Always a word as well as a colour, so it reads
+ * without colour vision and to a screen reader (aria-live announces a change, not every update).
+ */
+function LiveIndicator({
+  status,
+  fallback,
+  hasError,
+  refreshing,
+  onReload,
+}: {
+  status: LiveStatus;
+  /** The numbers came from a one-off load because the live stream never delivered. */
+  fallback: boolean;
+  hasError: boolean;
+  refreshing: boolean;
+  onReload: () => void;
+}) {
+  const live = status === 'live' && !fallback && !hasError;
+  const needsReload = fallback || hasError;
+
+  const label = hasError
+    ? "Couldn't load"
+    : fallback
+      ? 'Not live'
+      : status === 'live'
+        ? 'Live'
+        : status === 'connecting'
+          ? 'Connecting…'
+          : 'Reconnecting…';
+
+  const dot = hasError
+    ? 'var(--color-status-bad)'
+    : live
+      ? 'var(--color-status-ok)'
+      : 'var(--color-status-warn)';
 
   return (
-    <div
-      className="flex items-center gap-1.5 text-xs"
-      style={{ color: hasError ? 'var(--color-status-bad)' : 'var(--color-ink-600)' }}
-    >
-      <span aria-live="polite">{label}</span>
-      <button
-        type="button"
-        onClick={onRefresh}
-        disabled={refreshing}
-        aria-label="Refresh dashboard"
-        title="Refresh"
-        className="flex icon-btn items-center justify-center rounded-md border transition-colors disabled:opacity-60"
-        style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)', backgroundColor: 'var(--color-surface)' }}
-      >
-        <RefreshCw size={13} strokeWidth={2} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} />
-      </button>
+    <div className="flex items-center gap-2 text-xs" style={{ color: hasError ? 'var(--color-status-bad)' : 'var(--color-ink-600)' }}>
+      <span className="flex items-center gap-1.5" role="status" aria-live="polite">
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${live ? '' : 'animate-pulse motion-reduce:animate-none'}`}
+          style={{ backgroundColor: dot }}
+        />
+        {label}
+      </span>
+
+      {needsReload && (
+        <button
+          type="button"
+          onClick={onReload}
+          disabled={refreshing}
+          className="flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-2.5 font-medium transition-colors disabled:opacity-60"
+          style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
+        >
+          <RefreshCw size={13} strokeWidth={2} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+          {refreshing ? 'Loading…' : 'Reload'}
+        </button>
+      )}
     </div>
   );
 }
@@ -169,21 +208,22 @@ export function OverviewHeader({
   userName,
   data,
   hasPermission,
-  updatedAt,
-  now,
+  status,
+  fallback,
   refreshing,
   hasError,
-  onRefresh,
+  onReload,
 }: {
   userName: string;
   data: DashboardSummary | null;
   hasPermission: (module: ModuleKey) => boolean;
-  updatedAt: number | null;
-  now: number;
+  status: LiveStatus;
+  fallback: boolean;
   refreshing: boolean;
   hasError: boolean;
-  onRefresh: () => void;
+  onReload: () => void;
 }) {
+  const clock = useMinuteClock();
   const items = attentionItems(data);
   const actions = QUICK_ACTIONS.filter((a) => hasPermission(a.module));
 
@@ -191,7 +231,7 @@ export function OverviewHeader({
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-  }).format(new Date());
+  }).format(clock);
 
   return (
     <div
@@ -223,7 +263,7 @@ export function OverviewHeader({
             className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]"
             style={{ color: 'var(--color-ink-900)' }}
           >
-            {greetingFor()}, {firstName(userName)}.
+            {greetingFor(clock)}, {firstName(userName)}.
           </h1>
 
           <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
@@ -240,12 +280,12 @@ export function OverviewHeader({
             </div>
           )}
 
-          <Freshness
-            updatedAt={updatedAt}
-            now={now}
-            refreshing={refreshing}
+          <LiveIndicator
+            status={status}
+            fallback={fallback}
             hasError={hasError}
-            onRefresh={onRefresh}
+            refreshing={refreshing}
+            onReload={onReload}
           />
         </div>
       </div>

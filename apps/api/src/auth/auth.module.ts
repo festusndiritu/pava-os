@@ -22,6 +22,6 @@ import { PermissionsGuard } from './permissions.guard.js';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtAuthGuard, RolesGuard, PermissionsGuard],
-  exports: [JwtAuthGuard, RolesGuard, PermissionsGuard, JwtModule],
+  exports: [AuthService, JwtAuthGuard, RolesGuard, PermissionsGuard, JwtModule],
 })
 export class AuthModule {}

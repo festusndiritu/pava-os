@@ -21,6 +21,8 @@ Rules for every patch:
 | 4 | [Deletions](#4-deletions) | no | patch ready |
 | 5 | [Leads activity log](#5-leads-activity-log) | yes | patch ready (reworked as a relationship log) |
 | 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | patch ready (part payments, merging) |
+| 7 | [Live updates](#7-live-updates) | yes | patch ready |
+| 8 | [Dashboard fixes](#8-dashboard-fixes) | no | planned |
 
 Small and self-contained items go first so each can be checked on a phone
 quickly. Invoices go last because they change money rules and the schema; they
@@ -209,3 +211,40 @@ customers and dashboard no longer create or use account balances, held credit,
 change-as-credit or "leave balance owing". Mark paid is gone (use Record
 payment). Database columns and ledger rows are kept so old history still shows;
 an admin can zero a leftover balance with *Clear old balance*.
+
+## 7. Live updates
+
+**Problem.** Changing something in one place (taking a payment, ringing up a
+sale) does not show up elsewhere until the page is reloaded. TanStack Query is
+set up but only the POS uses it; about 80 files fetch by hand and nothing
+connects one page's change to another page. There is no push channel.
+
+**Change.**
+
+- Migration (additive): `pava_notify_change()` and statement-level triggers on
+  `Document`, `DocumentItem`, `DocumentPayment`, `DocumentEditRequest`, `Return`,
+  `ReturnItem`, `Product`, `ProductFamily`, `InventoryBatch`, `InventoryMovement`,
+  `InventoryReceipt`, `Customer`, `CustomerLedgerEntry`, `Contact`, `Lead`,
+  `Expense`. Payload is the table name only.
+- API `LiveModule`: a dedicated `LISTEN` connection, `GET /live/stream` (SSE),
+  `PUT /live/subscriptions`, server-side live queries (the dashboard first),
+  shared per role-and-permissions and only pushed when changed. See README,
+  *Live updates*.
+- Web: `lib/live.ts` (`useLive`, `useLiveChange`), `LiveConnection` mounted in
+  the app layout, the dashboard driven by pushed results, and a `live` option on
+  `useServerTable` wired into invoices, quotes, customers, contacts, products,
+  inventory receipts and stock levels.
+- The other hand-rolled pages can adopt `useLive` or `live` one at a time later.
+
+**Rules.** A stream carries only what the person could fetch. An unchanged result
+is never pushed again. Streaming never extends a session.
+
+**Done when.** A payment taken on one device updates the dashboard and the
+invoices list on another within about a second; restarting the API or Postgres
+reconnects by itself and the screen catches up; idle sign-out still fires with a
+dashboard open; no `LISTEN` connection goes through a pooler.
+
+## 8. Dashboard fixes
+
+Planned. See the list in `PLAN-live-dashboard.md`: one definition of revenue,
+summary in SQL, fair trends, chart and card fixes.

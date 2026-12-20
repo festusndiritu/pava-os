@@ -51,6 +51,7 @@ export default function ContactsPage() {
     fetcher: (q) => contactsApi.listPage(debouncedSearch || undefined, roleId || undefined, { offset: q.offset, limit: q.limit }, q.sort, status),
     deps: [debouncedSearch, roleId, status],
     defaultSort: { id: 'name', dir: 'asc' },
+    live: ['Contact'],
   });
   const { rows: contacts, reload: load } = table;
   const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch, roleId, status]);

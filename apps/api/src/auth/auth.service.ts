@@ -37,6 +37,23 @@ export class AuthService {
     return Number(this.config.get(key)) || (role === Role.ADMIN ? 30 : 60);
   }
 
+  /**
+   * For the live stream: is this session still usable, and who is it now? Applies the rules refreshing
+   * would (revoked, past its hard limit, idle too long, user switched off) without touching the session,
+   * so an open stream can neither keep it alive nor outlive it. Permissions are read fresh, so a change
+   * an admin makes reaches an open screen within a minute.
+   */
+  async liveSession(sessionId: string): Promise<{ role: Role; permissions: string[] } | null> {
+    const session = await this.prisma.session.findUnique({ where: { id: sessionId }, include: { user: true } });
+    if (!session || session.revokedAt || !session.user.active) return null;
+
+    const now = Date.now();
+    const idleMs = now - session.lastActiveAt.getTime();
+    if (now > session.expiresAt.getTime() || idleMs > this.inactivityMinutesFor(session.user.role) * 60 * 1000) return null;
+
+    return { role: session.user.role, permissions: [...session.user.permissions] };
+  }
+
   sessionMaxHours() {
     return Number(this.config.get('SESSION_MAX_HOURS')) || 12;
   }

@@ -70,6 +70,7 @@ export function StockLevelsTable({
     fetcher: (q) => productsApi.listPage({ ...filters, sort: q.sortIsDefault && debouncedSearch ? undefined : q.sort, offset: q.offset, limit: q.limit }),
     deps: [debouncedSearch, categoryId, stock],
     defaultSort: { id: 'stock', dir: 'asc' },
+    live: ['Product', 'ProductFamily', 'InventoryBatch', 'InventoryMovement'],
   });
   const { reload } = table;
   const selection = useRowSelection<Product>((p) => p.id, [debouncedSearch, categoryId, stock]);

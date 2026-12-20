@@ -40,6 +40,7 @@ export default function CustomersPage() {
     fetcher: (q) => customersApi.listPage(debouncedSearch || undefined, status, { offset: q.offset, limit: q.limit }, q.sort),
     deps: [debouncedSearch, status],
     defaultSort: { id: 'name', dir: 'asc' },
+    live: ['Customer', 'CustomerLedgerEntry'],
   });
   const { rows: customers, reload: load } = table;
   const selection = useRowSelection<Customer>((c) => c.id, [debouncedSearch, status]);

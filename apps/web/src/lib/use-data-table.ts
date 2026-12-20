@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from './api';
+import { useLiveChange } from './live';
 
 export type SortDir = 'asc' | 'desc';
 export interface SortState {
@@ -72,6 +73,11 @@ export function useServerTable<T>(opts: {
   deps: unknown[];
   defaultSort: SortState;
   pageSize?: number;
+  /**
+   * Tables whose changes should refresh this list by themselves. The page on screen is pulled again
+   * quietly (no spinner, a failure keeps what is shown), so the person never has to reload it.
+   */
+  live?: readonly string[];
 }) {
   const { deps, defaultSort } = opts;
   const [sortState, setSortState] = useState<SortState | null>(null);
@@ -99,14 +105,20 @@ export function useServerTable<T>(opts: {
   const fetcherRef = useRef(opts.fetcher);
   fetcherRef.current = opts.fetcher;
   const seq = useRef(0);
+  // Set by a live refresh so the next fetch runs without the loading state or an error banner.
+  const quiet = useRef(false);
 
   // Everything that changes what the server should return.
   const runKey = JSON.stringify([...deps.map((d) => (d === undefined ? null : d)), page, pageSize, sortKey, sortIsDefault, tick]);
 
   useEffect(() => {
     const id = ++seq.current;
-    setLoading(true);
-    setError(null);
+    const silent = quiet.current;
+    quiet.current = false;
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     fetcherRef
       .current({ offset: (page - 1) * pageSize, limit: pageSize, sort: sortKey, sortIsDefault })
       .then(({ items, total: all }) => {
@@ -122,6 +134,7 @@ export function useServerTable<T>(opts: {
       })
       .catch((err) => {
         if (id !== seq.current) return;
+        if (silent) return; // keep what is on screen; the next change or the person's reload tries again
         setError(errorMessage(err));
         setRows((prev) => prev ?? []);
         setLoading(false);
@@ -131,6 +144,10 @@ export function useServerTable<T>(opts: {
   }, [runKey]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  useLiveChange(opts.live ?? [], () => {
+    quiet.current = true;
+    setTick((t) => t + 1);
+  });
   const onSortChange = useCallback((next: SortState) => {
     setSortState(next);
     setPage(1);

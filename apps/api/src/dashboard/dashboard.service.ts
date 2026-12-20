@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { DocumentStatus, Module, Role } from '../../generated/prisma/client.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ReorderService } from '../inventory/reorder.service.js';
+import { LiveService } from '../live/live.service.js';
 
 function has(role: Role, permissions: string[], allowed: Module[]) {
   return role === Role.ADMIN || allowed.some((m) => permissions.includes(m));
@@ -60,12 +61,34 @@ function startOfDay(key: string) {
 }
 
 @Injectable()
-export class DashboardService {
+export class DashboardService implements OnModuleInit {
   constructor(
     private prisma: PrismaService,
     private settings: SettingsService,
     private reorder: ReorderService,
+    private live: LiveService,
   ) {}
+
+  // The dashboard is kept current on the server and pushed to every open screen: any write to these
+  // tables re-works it, and it also re-works itself when the business day rolls over (Today resets).
+  onModuleInit() {
+    this.live.register({
+      name: 'dashboard',
+      tables: [
+        'Document',
+        'DocumentItem',
+        'DocumentPayment',
+        'Return',
+        'ReturnItem',
+        'Product',
+        'ProductFamily',
+        'InventoryBatch',
+        'InventoryMovement',
+      ],
+      run: (who) => this.summary(who.role, who.permissions),
+      nextChangeAt: (now) => startOfDay(addDays(dayKey(new Date(now)), 1)).getTime(),
+    });
+  }
 
   async summary(role: Role, permissions: string[]) {
     const canSeeSales = has(role, permissions, ['POS', 'INVOICES', 'ANALYTICS', 'REPORTS'] as Module[]);

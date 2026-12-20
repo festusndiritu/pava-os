@@ -104,6 +104,7 @@ export default function InventoryPage() {
     fetcher: (q) => inventoryApi.receiptsPage({ search: debouncedReceiptSearch || undefined, kind: kind || undefined, sort: q.sort, offset: q.offset, limit: q.limit }),
     deps: [debouncedReceiptSearch, kind],
     defaultSort: { id: 'date', dir: 'desc' },
+    live: ['InventoryReceipt'],
   });
   const { rows: receipts, reload: reloadReceipts } = receiptsTable;
 

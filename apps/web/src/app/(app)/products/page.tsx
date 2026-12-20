@@ -123,6 +123,7 @@ export default function ProductsPage() {
     fetcher: async (q) => productsApi.listPage({ ...filters, sort: q.sortIsDefault && debouncedSearch ? undefined : q.sort, offset: q.offset, limit: q.limit }),
     deps: [debouncedSearch, brandId, categoryId, stock, status],
     defaultSort: { id: 'name', dir: 'asc' },
+    live: ['Product', 'ProductFamily', 'InventoryBatch', 'InventoryMovement'],
   });
   const { rows: products, reload: loadProducts } = table;
 

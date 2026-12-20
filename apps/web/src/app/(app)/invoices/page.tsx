@@ -11,6 +11,7 @@ import { DocumentDetailDrawer } from '../../../components/documents/DocumentDeta
 import { useDocumentActions } from '../../../lib/use-document-actions';
 import { fmtNumber } from '../../../lib/format';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
+import { useLiveChange } from '../../../lib/live';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
 import { toast } from '../../../components/ui/Toast';
@@ -54,6 +55,7 @@ export default function InvoicesPage() {
     documentsApi.listEditRequests('PENDING').then((r) => setPendingEdits(r.length)).catch(() => {});
   };
   useEffect(countPending, [isAdmin]);
+  useLiveChange(['DocumentEditRequest'], countPending);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -68,6 +70,7 @@ export default function InvoicesPage() {
     fetcher: (q) => documentsApi.listPage({ ...filters, sort: q.sort, offset: q.offset, limit: q.limit }),
     deps: [],
     defaultSort: { id: 'created', dir: 'desc' },
+    live: ['Document', 'DocumentPayment', 'Customer'],
   });
   const { reload: load } = table;
   const documentActions = useDocumentActions({ onOpen: setDetailId, onChanged: load });

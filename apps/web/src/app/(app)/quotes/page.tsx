@@ -48,6 +48,7 @@ export default function QuotesPage() {
     fetcher: (q) => documentsApi.listPage({ ...filters, sort: q.sort, offset: q.offset, limit: q.limit }),
     deps: [],
     defaultSort: { id: 'created', dir: 'desc' },
+    live: ['Document', 'Customer'],
   });
   const { reload: load } = table;
   const documentActions = useDocumentActions({ onOpen: setDetailId, onEdit: setEditId, onChanged: load });

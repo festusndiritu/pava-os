@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../../../lib/auth-context';
 import { ApiError } from '../../../lib/api';
 import { dashboardApi, type DashboardSummary } from '../../../lib/dashboard-api';
+import { useLive } from '../../../lib/live';
 import { OverviewHeader } from '../../../components/dashboard/OverviewHeader';
 import { PaymentMixChart, SalesTrendChart, TopProductsChart, WeekSparkline } from '../../../components/dashboard/DashboardCharts';
 import {
@@ -44,8 +45,12 @@ const STAT_GRID: Record<number, string> = {
   5: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-5',
 };
 
-/** Refetch when the tab regains focus, but only if the data is older than this. */
-const STALE_MS = 60_000;
+/**
+ * The dashboard is pushed by the server (see lib/live.ts), so there is nothing to fetch. If the live
+ * stream has delivered nothing after this long (a proxy that buffers it, an old API), load it once the
+ * ordinary way so the screen is never left empty.
+ */
+const FALLBACK_AFTER_MS = 6_000;
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError && error.status >= 500) return 'The server ran into a problem. Please try again in a moment.';
@@ -55,54 +60,31 @@ function errorMessage(error: unknown) {
 
 export default function DashboardPage() {
   const { user, hasPermission } = useAuth();
-  const [data, setData] = useState<DashboardSummary | null>(null);
+  const { data: pushed, status } = useLive<DashboardSummary>('dashboard');
+  const [fallback, setFallback] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
 
-  const inFlight = useRef(false);
-  const lastAttempt = useRef(0);
-
-  const load = useCallback(async () => {
-    if (inFlight.current) return;
-
-    inFlight.current = true;
-    lastAttempt.current = Date.now();
+  const loadOnce = useCallback(async () => {
     setRefreshing(true);
-
     try {
-      const next = await dashboardApi.summary();
-      setData(next);
+      setFallback(await dashboardApi.summary());
       setError(null);
-      setUpdatedAt(Date.now());
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      inFlight.current = false;
       setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (pushed) return;
+    const timer = window.setTimeout(() => void loadOnce(), FALLBACK_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [pushed, loadOnce]);
 
-  useEffect(() => {
-    const refreshIfStale = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastAttempt.current > STALE_MS) void load();
-    };
-
-    window.addEventListener('focus', refreshIfStale);
-    document.addEventListener('visibilitychange', refreshIfStale);
-    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
-
-    return () => {
-      window.removeEventListener('focus', refreshIfStale);
-      document.removeEventListener('visibilitychange', refreshIfStale);
-      window.clearInterval(tick);
-    };
-  }, [load]);
+  // A pushed result always wins: it is newer than anything loaded once.
+  const data = pushed ?? fallback;
 
   if (!user) return null;
 
@@ -125,11 +107,11 @@ export default function DashboardPage() {
         userName={user.name}
         data={data}
         hasPermission={hasPermission}
-        updatedAt={updatedAt}
-        now={now}
+        status={status}
+        fallback={!pushed && !!fallback}
         refreshing={refreshing}
-        hasError={!!error}
-        onRefresh={load}
+        hasError={!!error && !data}
+        onReload={() => void loadOnce()}
       />
 
       {error && !data && (
@@ -156,7 +138,7 @@ export default function DashboardPage() {
 
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => void loadOnce()}
             disabled={refreshing}
             className="min-h-10 pointer-coarse:min-h-11 rounded-lg border px-3.5 text-sm font-medium disabled:opacity-60"
             style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
