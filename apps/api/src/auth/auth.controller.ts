@@ -8,6 +8,7 @@ import {
   ChangePinDto,
   LoginPasswordDto,
   LoginPinDto,
+  SetAdminPinDto,
   UpdateProfileDto,
 } from './dto/auth.dto.js';
 
@@ -74,6 +75,12 @@ export class AuthController {
   @Post('change-pin')
   changePin(@Req() req: any, @Body() body: ChangePinDto) {
     return this.authService.changeOwnPin(req.user.sub, body.currentPin, body.newPin);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('admin-pin')
+  adminPin(@Req() req: any, @Body() body: SetAdminPinDto) {
+    return this.authService.setAdminPin(req.user.sub, body.password, body.pin ?? null);
   }
 
   @UseGuards(JwtAuthGuard)

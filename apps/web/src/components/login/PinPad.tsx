@@ -5,13 +5,9 @@ import { Delete } from 'lucide-react';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-// The pad fills the width it is given (the login column is max-w-sm) instead of sitting in the middle as
-// a small cluster, so keys are big enough to hit with a thumb. The cap keeps it tidy on desktop, and the
-// short-screen rule shrinks it on small or landscape phones so the whole pad still fits without scrolling.
-const GRID =
-  'mx-auto grid w-full max-w-[19rem] grid-cols-3 gap-4 [@media(max-height:720px)]:max-w-[14rem] [@media(max-height:720px)]:gap-3';
-const KEY =
-  'aspect-square w-full rounded-full border text-2xl font-medium transition-all active:scale-95 disabled:opacity-50 [@media(max-height:720px)]:text-xl';
+// A compact keypad: flat 56px-high keys, thumb sized without taking over the screen.
+const GRID = 'grid w-full max-w-[15rem] grid-cols-3 gap-2';
+const KEY = 'flex h-14 items-center justify-center rounded-xl text-xl font-medium transition active:scale-95 active:brightness-125 disabled:opacity-50';
 
 export function PinPad({
   onComplete,
@@ -105,18 +101,17 @@ export function PinPad({
   }
 
   const keyStyle = {
-    borderColor: 'var(--color-border)',
-    backgroundColor: 'var(--color-surface)',
+    backgroundColor: 'var(--color-surface-raised)',
     color: 'var(--color-ink-900)',
   };
 
   return (
-    <div className="flex w-full flex-col items-center gap-6">
+    <div className="flex w-full flex-col items-center gap-4">
       <div className={`flex gap-4 ${shake ? 'animate-shake' : ''}`}>
         {[0, 1, 2, 3].map((i) => (
           <span
             key={i}
-            className="h-3.5 w-3.5 rounded-full border transition-colors"
+            className="h-3 w-3 rounded-full border transition-colors"
             style={{
               borderColor: error
                 ? 'var(--color-status-bad)'
@@ -174,13 +169,12 @@ export function PinPad({
           disabled={disabled}
           onClick={backspace}
           aria-label="Backspace"
-          className={`${KEY} flex items-center justify-center`}
+          className={KEY}
           style={{
-            ...keyStyle,
             color: 'var(--color-ink-600)',
           }}
         >
-          <Delete size={24} strokeWidth={2} />
+          <Delete size={20} strokeWidth={1.75} />
         </button>
       </div>
     </div>

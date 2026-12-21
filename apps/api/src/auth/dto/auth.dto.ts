@@ -45,3 +45,13 @@ export class UpdateProfileDto {
   @IsString()
   avatar?: string;
 }
+
+export class SetAdminPinDto {
+  @IsString()
+  password!: string;
+
+  /** Left out to turn PIN sign-in off. */
+  @IsOptional()
+  @Matches(/^\d{4}$/, { message: 'PIN must be exactly 4 digits' })
+  pin?: string;
+}

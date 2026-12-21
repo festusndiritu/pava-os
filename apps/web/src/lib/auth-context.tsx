@@ -13,6 +13,7 @@ export interface AuthUser {
   role: 'ADMIN' | 'STAFF';
   email?: string | null;
   avatar?: string | null;
+  hasPin?: boolean;
   permissions: ModuleKey[];
   canViewCost: boolean;
 }

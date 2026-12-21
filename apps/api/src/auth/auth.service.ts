@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, HttpException, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
@@ -23,8 +23,31 @@ export interface RequestMeta {
 const PIN_HASH_ROUNDS = 10;
 const PASSWORD_HASH_ROUNDS = 12;
 
+// Sign-in backoff: a few free tries, then each further try waits four times longer (30s, 2m, 8m, 32m...).
+const FREE_TRIES = 3;
+const FIRST_WAIT_MS = 30 * 1000;
+const MAX_WAIT_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class AuthService {
+  // Attempts per account. Held in memory: one API instance, so a restart clears it.
+  private attempts = new Map<string, { count: number; blockedUntil: number }>();
+
+  /** Throws while the account is waiting; otherwise counts this try. A successful sign-in clears it. */
+  private takeAttempt(key: string) {
+    const now = Date.now();
+    const entry = this.attempts.get(key) ?? { count: 0, blockedUntil: 0 };
+    if (now < entry.blockedUntil) {
+      const secs = Math.ceil((entry.blockedUntil - now) / 1000);
+      const wait = secs < 60 ? `${secs}s` : secs < 3600 ? `${Math.ceil(secs / 60)} min` : `${Math.ceil(secs / 3600)} h`;
+      throw new HttpException(`Too many tries. Wait ${wait} and try again.`, 429);
+    }
+    // Counted before the slow hash compare, so parallel guesses cannot slip past.
+    entry.count += 1;
+    if (entry.count >= FREE_TRIES) entry.blockedUntil = now + Math.min(FIRST_WAIT_MS * 4 ** (entry.count - FREE_TRIES), MAX_WAIT_MS);
+    this.attempts.set(key, entry);
+  }
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -130,6 +153,7 @@ export class AuthService {
       await this.audit.log({ action: 'auth.login_failed', metadata: { email, method: 'password' } });
       throw new UnauthorizedException('Invalid credentials');
     }
+    this.takeAttempt(`password:${user.id}`);
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
       await this.audit.log({
@@ -139,6 +163,7 @@ export class AuthService {
       });
       throw new UnauthorizedException('Invalid credentials');
     }
+    this.attempts.delete(`password:${user.id}`);
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.issuePair(this.toAuthedUser(user), meta);
   }
@@ -148,6 +173,7 @@ export class AuthService {
     if (!user || !user.active || !user.pinHash) {
       throw new UnauthorizedException('Incorrect PIN');
     }
+    this.takeAttempt(user.id);
     const ok = await bcrypt.compare(pin, user.pinHash);
     if (!ok) {
       await this.audit.log({
@@ -157,6 +183,7 @@ export class AuthService {
       });
       throw new UnauthorizedException('Incorrect PIN');
     }
+    this.attempts.delete(user.id);
     await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.issuePair(this.toAuthedUser(user), meta);
   }
@@ -228,10 +255,24 @@ export class AuthService {
         active: true,
         lastLoginAt: true,
         createdAt: true,
+        pinHash: true,
       },
     });
     if (!user || !user.active) throw new UnauthorizedException();
-    return user;
+    const { pinHash, ...rest } = user;
+    return { ...rest, hasPin: !!pinHash };
+  }
+
+  /** Admins turn PIN sign-in on (a PIN) or off (null). Their password proves it is them. */
+  async setAdminPin(userId: string, password: string, pin: string | null) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user?.passwordHash || user.role !== Role.ADMIN) throw new UnauthorizedException();
+    if (!(await bcrypt.compare(password, user.passwordHash))) throw new BadRequestException('Password is incorrect');
+    const pinHash = pin ? await bcrypt.hash(pin, PIN_HASH_ROUNDS) : null;
+    await this.prisma.user.update({ where: { id: userId }, data: { pinHash } });
+    this.attempts.delete(userId);
+    await this.audit.log({ actorId: userId, action: 'auth.pin_changed', metadata: { enabled: !!pin } });
+    return { ok: true };
   }
 
   async changeOwnPin(userId: string, currentPin: string, newPin: string) {
@@ -273,7 +314,7 @@ export class AuthService {
 
   async listLoginableStaff() {
     return this.prisma.user.findMany({
-      where: { active: true, role: Role.STAFF },
+      where: { active: true, OR: [{ role: Role.STAFF }, { role: Role.ADMIN, pinHash: { not: null } }] },
       select: { id: true, name: true, avatar: true },
       orderBy: { name: 'asc' },
     });

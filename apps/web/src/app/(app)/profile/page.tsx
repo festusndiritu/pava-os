@@ -297,6 +297,64 @@ function ChangePasswordCard() {
   );
 }
 
+function AdminPinCard() {
+  const { user, refreshMe } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [again, setAgain] = useState('');
+  const [saving, setSaving] = useState(false);
+  const on = !!user?.hasPin;
+
+  function close() {
+    setOpen(false);
+    setPassword('');
+    setPin('');
+    setAgain('');
+  }
+
+  async function save(next?: string) {
+    setSaving(true);
+    try {
+      await api.post('/auth/admin-pin', { password, pin: next });
+      await refreshMe();
+      toast.success(next ? 'PIN saved' : 'PIN sign-in turned off');
+      close();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't save PIN");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 4);
+  const ready = !!password && pin.length === 4 && pin === again;
+
+  return (
+    <>
+      <SecurityRow title="PIN sign-in" hint={on ? 'On. Pick your name and enter your PIN.' : 'Off. Sign in faster with a 4-digit PIN.'} onClick={() => setOpen(true)} />
+      {open && (
+        <Modal onClose={() => !saving && close()} dismissOnBackdrop={false} label="PIN sign-in" className="max-h-[90dvh] max-w-sm overflow-y-auto p-5">
+          <h2 className="text-base font-medium" style={{ color: 'var(--color-ink-900)' }}>{on ? 'Change your PIN' : 'Turn on PIN sign-in'}</h2>
+          <p className="mb-4 mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>Your PIN gives full admin access, and your name will show on the sign-in screen.</p>
+          <form onSubmit={(e) => { e.preventDefault(); if (ready) save(pin); }} className="flex flex-col gap-4">
+            <label className="field-label">Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field mt-1.5" /></label>
+            <label className="field-label">New PIN<input type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => setPin(digits(e.target.value))} className="field mt-1.5" /></label>
+            <label className="field-label">Enter the PIN again<input type="password" inputMode="numeric" autoComplete="off" value={again} onChange={(e) => setAgain(digits(e.target.value))} className="field mt-1.5" /></label>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {on && (
+                <button type="button" disabled={saving || !password} onClick={() => save()} className="mr-auto text-sm font-medium disabled:opacity-60" style={{ color: 'var(--color-status-bad)' }}>Turn off</button>
+              )}
+              <button type="button" onClick={close} disabled={saving} className="rounded-md px-3 py-2 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>Cancel</button>
+              <button type="submit" disabled={saving || !ready} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>{saving ? 'Saving…' : 'Save PIN'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export default function ProfilePage() {
   const { user } = useAuth();
   if (!user) return null;
@@ -314,7 +372,14 @@ export default function ProfilePage() {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <NameAvatarCard />
         <div className="flex flex-col gap-5">
-          {user.role === 'STAFF' ? <ChangePinCard /> : <ChangePasswordCard />}
+          {user.role === 'STAFF' ? (
+            <ChangePinCard />
+          ) : (
+            <>
+              <ChangePasswordCard />
+              <AdminPinCard />
+            </>
+          )}
           <NotificationsCard />
         </div>
       </div>
