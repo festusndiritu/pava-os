@@ -12,8 +12,7 @@ import {
   Menu,
   Search,
   ShoppingCart,
-  User as UserIcon,
-} from 'lucide-react';
+  User as UserIcon, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
 import { Avatar } from '../Avatar';
 import { ThemeToggle } from '../ThemeToggle';
@@ -72,7 +71,7 @@ function useUnreadCount(enabled: boolean) {
   return count;
 }
 
-export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
+export function Topbar({ onMenuClick, onExpandSidebar }: { onMenuClick: () => void; onExpandSidebar?: () => void }) {
   const { user, hasPermission, logout } = useAuth();
   const pathname = usePathname();
   const isPos = pathname?.startsWith('/pos') ?? false;
@@ -137,6 +136,11 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
       }}
     >
       <div className="flex min-w-0 items-center gap-3">
+        {onExpandSidebar && (
+          <button type="button" onClick={onExpandSidebar} aria-label="Expand sidebar" title="Expand sidebar" className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--color-bg)] md:flex" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+            <ChevronRight size={16} strokeWidth={2} aria-hidden />
+          </button>
+        )}
         {isPos && (
           <button
             type="button"

@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { iconFor } from './nav-icons';
 import { useNav } from './use-nav';
 import type { ModuleKey } from '../../lib/constants';
@@ -92,18 +92,20 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   const { sections, isActive } = useNav();
   const main = sections.filter((s) => !s.footer);
   const footer = sections.filter((s) => s.footer);
-  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const [toggleTip, setToggleTip] = useState(false);
 
   return (
     <div className="flex h-full flex-col">
-      <div className={`flex h-16 shrink-0 items-center ${collapsed ? 'justify-center' : 'gap-3 px-5'}`}>
+      <div className={`flex h-16 shrink-0 items-center ${collapsed ? 'justify-center' : 'gap-3 pl-5 pr-3'}`}>
         <Image src="/icons/icon-192.png" alt={collapsed ? 'Pava OS' : ''} width={28} height={28} className="shrink-0 rounded-md object-contain" priority />
         {!collapsed && (
           <span className="truncate text-sm font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
             Pava OS
           </span>
+        )}
+        {!collapsed && (
+          <button type="button" onClick={onToggle} aria-label="Collapse sidebar" title="Collapse sidebar" className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors hover:bg-[var(--color-bg)]" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+            <ChevronLeft size={16} strokeWidth={2} aria-hidden />
+          </button>
         )}
       </div>
 
@@ -113,8 +115,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         ))}
       </nav>
 
+      {footer.length > 0 && (
       <div className="shrink-0 border-t px-3 py-2" style={{ borderColor: 'var(--color-border)' }}>
-        {footer.length > 0 && (
           <nav aria-label="Admin">
             {footer.map((section) => (
               <ul key={section.label} className="flex flex-col gap-0.5">
@@ -126,25 +128,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               </ul>
             ))}
           </nav>
-        )}
-        <button
-          ref={toggleRef}
-          type="button"
-          onClick={onToggle}
-          aria-pressed={collapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          onMouseEnter={() => collapsed && setToggleTip(true)}
-          onMouseLeave={() => setToggleTip(false)}
-          onFocus={() => collapsed && setToggleTip(true)}
-          onBlur={() => setToggleTip(false)}
-          className={`mt-1 flex h-9 w-full items-center rounded-md text-sm font-medium transition-colors hover:bg-[var(--color-bg)] hover:text-[var(--color-ink-900)] ${collapsed ? 'justify-center' : 'gap-3 px-3'}`}
-          style={{ color: 'var(--color-ink-600)' }}
-        >
-          <ToggleIcon size={18} strokeWidth={2} className="shrink-0" aria-hidden />
-          {!collapsed && 'Collapse'}
-        </button>
-        {collapsed && toggleTip && toggleRef.current && <RailTip label="Expand sidebar" anchor={toggleRef.current} />}
       </div>
+      )}
     </div>
   );
 }
