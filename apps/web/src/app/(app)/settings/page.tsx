@@ -6,6 +6,7 @@ import { settingsApi, type BusinessSettings } from '../../../lib/settings-api';
 import { ApiError } from '../../../lib/api';
 import { toast } from '../../../components/ui/Toast';
 import { NumericInput, PhoneInput, toNumber } from '../../../components/ui/inputs';
+import { ReceiptPreview } from '../../../components/settings/ReceiptPreview';
 import { PrinterSetup } from '../../../components/settings/PrinterSetup';
 
 const TABS = [
@@ -269,15 +270,10 @@ export default function SettingsPage() {
 
           {(tab === 'business' || tab === 'documents') && (
             <aside aria-label="Document preview" className="xl:sticky xl:top-20">
-              <p className="mb-2 text-xs" style={muted}>How your documents will read</p>
-              <div className="printable-doc break-words rounded-xl p-5 text-xs leading-relaxed">
-                <p className="text-base font-semibold">{form.businessName || 'Business name'}</p>
-                <p>{form.address}</p>
-                <p>{[form.phone, form.email].filter(Boolean).join(' · ')}</p>
-                <p className="mt-4 border-y py-2 font-medium">Invoice {form.invoicePrefix}-{year}-{String(settings.nextInvoiceSeq).padStart(6, '0')}</p>
-                {form.paymentDetails && <p className="mt-4 whitespace-pre-line">{form.paymentDetails}</p>}
-                {form.documentFooter && <p className="mt-4 whitespace-pre-line text-center">{form.documentFooter}</p>}
-              </div>
+              <ReceiptPreview
+                letterhead={{ businessName: form.businessName || 'Business name', address: form.address, phone: form.phone, paymentDetails: form.paymentDetails, footerText: form.documentFooter }}
+                numbers={{ RECEIPT: `${form.receiptPrefix}-${year}-${String(settings.nextReceiptSeq).padStart(6, '0')}`, INVOICE: `${form.invoicePrefix}-${year}-${String(settings.nextInvoiceSeq).padStart(6, '0')}` }}
+              />
             </aside>
           )}
         </div>

@@ -33,9 +33,12 @@ function ThermalBrandMark() {
 export function ThermalDocument({
   vm,
   variant,
+  blurItems = false,
 }: {
   vm: DocumentViewModel;
   variant: 'preview' | 'print';
+  /** For sample previews: the line items are stand-ins, so they are shown unreadable. */
+  blurItems?: boolean;
 }) {
   const rootProps =
     variant === 'print'
@@ -77,7 +80,7 @@ export function ThermalDocument({
 
       <div style={{ borderTop: RULE, margin: '10px 0' }} />
 
-      {vm.slip ? <SlipBody vm={vm} /> : vm.isDeliveryNote ? <DeliveryNoteBody vm={vm} /> : <PricedBody vm={vm} />}
+      {vm.slip ? <SlipBody vm={vm} /> : vm.isDeliveryNote ? <DeliveryNoteBody vm={vm} /> : <PricedBody vm={vm} blurItems={blurItems} />}
 
       {vm.letterhead.footerText && (
         <>
@@ -114,11 +117,11 @@ function SlipBody({ vm }: { vm: DocumentViewModel }) {
   );
 }
 
-function PricedBody({ vm }: { vm: DocumentViewModel }) {
+function PricedBody({ vm, blurItems }: { vm: DocumentViewModel; blurItems?: boolean }) {
   return (
     <>
       {/* qty × unit price = line total. */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <div aria-hidden={blurItems || undefined} style={{ display: 'flex', flexDirection: 'column', gap: '6px', filter: blurItems ? 'blur(3.5px)' : undefined, userSelect: blurItems ? 'none' : undefined }}>
         {vm.items.map((item) => (
           <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
             <span style={{ minWidth: 0 }}>

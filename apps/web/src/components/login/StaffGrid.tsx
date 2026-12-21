@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { Avatar } from '../Avatar';
@@ -44,22 +45,9 @@ export function StaffGrid({
 
   if (!staff) {
     return (
-      <div className="flex flex-wrap justify-center gap-x-5 gap-y-5">
-        {[...Array(4)].map((_, i) => (
-          <div
-            key={i}
-            className="flex w-20 animate-pulse flex-col items-center gap-2"
-          >
-            <div
-              className="h-16 w-16 rounded-full"
-              style={{ backgroundColor: 'var(--color-border)' }}
-            />
-
-            <div
-              className="h-3 w-14 rounded"
-              style={{ backgroundColor: 'var(--color-border)' }}
-            />
-          </div>
+      <div className="flex flex-col gap-3">
+        {[0, 1].map((i) => (
+          <div key={i} className="h-[4.5rem] animate-pulse rounded-2xl" style={{ backgroundColor: 'var(--color-border)' }} />
         ))}
       </div>
     );
@@ -86,31 +74,12 @@ export function StaffGrid({
   }
 
   return (
-    <div className="flex flex-wrap justify-center gap-x-5 gap-y-5">
+    <div className="flex flex-col gap-3">
       {staff.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          onClick={() => onSelect(s)}
-          className="group flex w-20 flex-col items-center gap-2 rounded-lg px-1 py-3 transition-all hover:bg-[var(--color-bg)] focus:outline-none focus:ring-2 active:scale-[0.97]"
-          style={{
-            ['--tw-ring-color' as string]: 'var(--color-accent-soft)',
-          }}
-        >
-          <div className="transition-transform duration-200 group-hover:-translate-y-0.5">
-            <Avatar
-              name={s.name}
-              avatar={s.avatar}
-              size={64}
-            />
-          </div>
-
-          <span
-            className="text-center text-sm font-medium leading-tight"
-            style={{ color: 'var(--color-ink-900)' }}
-          >
-            {s.name}
-          </span>
+        <button key={s.id} type="button" onClick={() => onSelect(s)} className="flex w-full items-center gap-4 rounded-2xl border p-3 pr-4 text-left transition hover:border-[var(--color-accent)] active:scale-[0.98]" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-card)' }}>
+          <Avatar name={s.name} avatar={s.avatar} size={48} />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>{s.name}</span>
+          <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-ink-400)' }} />
         </button>
       ))}
     </div>

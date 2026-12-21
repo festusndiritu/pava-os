@@ -6,8 +6,8 @@ import { Delete } from 'lucide-react';
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 // A compact keypad: flat 56px-high keys, thumb sized without taking over the screen.
-const GRID = 'grid w-full max-w-[15rem] grid-cols-3 gap-2';
-const KEY = 'flex h-14 items-center justify-center rounded-xl text-xl font-medium transition active:scale-95 active:brightness-125 disabled:opacity-50';
+const GRID = 'grid w-full max-w-[17rem] grid-cols-3 gap-2.5';
+const KEY = 'flex h-14 items-center justify-center rounded-2xl text-xl font-semibold shadow-sm transition active:scale-95 active:brightness-125 disabled:opacity-50';
 
 export function PinPad({
   onComplete,
@@ -101,12 +101,24 @@ export function PinPad({
   }
 
   const keyStyle = {
-    backgroundColor: 'var(--color-surface-raised)',
+    backgroundColor: 'var(--color-surface)',
+    boxShadow: 'var(--shadow-card)',
     color: 'var(--color-ink-900)',
   };
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
+      <p
+        className="h-5 text-xs font-medium"
+        style={{
+          color: error
+            ? 'var(--color-status-bad)'
+            : 'var(--color-ink-600)',
+        }}
+      >
+        Enter your 4-digit PIN
+      </p>
+
       <div className={`flex gap-4 ${shake ? 'animate-shake' : ''}`}>
         {[0, 1, 2, 3].map((i) => (
           <span
@@ -126,17 +138,6 @@ export function PinPad({
           />
         ))}
       </div>
-
-      <p
-        className="h-5 text-xs font-medium"
-        style={{
-          color: error
-            ? 'var(--color-status-bad)'
-            : 'var(--color-ink-600)',
-        }}
-      >
-        Enter your 4-digit PIN
-      </p>
 
       <div className={GRID}>
         {KEYS.map((digit) => (
@@ -169,7 +170,7 @@ export function PinPad({
           disabled={disabled}
           onClick={backspace}
           aria-label="Backspace"
-          className={KEY}
+          className={`${KEY} shadow-none`}
           style={{
             color: 'var(--color-ink-600)',
           }}
