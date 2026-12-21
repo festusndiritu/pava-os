@@ -8,6 +8,7 @@ import { DEFAULT_AVATAR } from '../../../lib/constants';
 import { Avatar, AvatarPicker } from '../../../components/Avatar';
 import { Switch } from '../../../components/ui/Switch';
 import { PinPad } from '../../../components/login/PinPad';
+import { Modal } from '../../../components/ui/Modal';
 import { FormSection } from '../../../components/ui/FormSection';
 import { toast } from '../../../components/ui/Toast';
 import { disablePush, enablePush, getPushStatus, type PushStatus } from '../../../lib/push';
@@ -169,12 +170,13 @@ function ChangePinCard() {
     }
   }
 
-  if (!open) {
-    return <SecurityRow title="Change PIN" hint="Used to unlock the app" onClick={() => setOpen(true)} />;
-  }
-
   return (
-    <FormSection title="Change PIN" description={step === 'current' ? 'Current PIN' : step === 'new' ? 'New PIN' : 'Enter the new PIN again'}>
+    <>
+      <SecurityRow title="Change PIN" hint="Used to unlock the app" onClick={() => setOpen(true)} />
+      {open && (
+        <Modal onClose={() => !saving && reset()} dismissOnBackdrop={false} label="Change PIN" className="max-h-[90dvh] max-w-sm overflow-y-auto p-5">
+          <h2 className="text-base font-medium" style={{ color: 'var(--color-ink-900)' }}>Change PIN</h2>
+          <p className="mb-4 mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>{step === 'current' ? 'Enter your current PIN' : step === 'new' ? 'Choose a new PIN' : 'Enter the new PIN again'}</p>
       <div className="flex justify-center py-2">
         <PinPad
           key={step}
@@ -200,7 +202,9 @@ function ChangePinCard() {
       <button type="button" onClick={reset} disabled={saving} className="mt-2 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
         Cancel
       </button>
-    </FormSection>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -234,13 +238,14 @@ function ChangePasswordCard() {
     }
   }
 
-  if (!open) {
-    return <SecurityRow title="Change password" hint="Used to sign in" onClick={() => setOpen(true)} />;
-  }
-
   return (
-    <FormSection title="Change password">
-      <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-4">
+    <>
+      <SecurityRow title="Change password" hint="Used to sign in" onClick={() => setOpen(true)} />
+      {open && (
+        <Modal onClose={() => !saving && close()} dismissOnBackdrop={false} label="Change password" className="max-h-[90dvh] max-w-sm overflow-y-auto p-5">
+          <h2 className="text-base font-medium" style={{ color: 'var(--color-ink-900)' }}>Change password</h2>
+          <p className="mb-4 mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>Confirm your current password, then enter the new one twice.</p>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="current-password" className="field-label">
             Current password
@@ -277,7 +282,7 @@ function ChangePasswordCard() {
           {mismatch && <p role="alert" className="text-xs" style={{ color: 'var(--color-status-bad)' }}>Passwords don&apos;t match.</p>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-end gap-2">
           <button type="submit" disabled={saving || !currentPassword || newPassword.length < 8 || confirm !== newPassword} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
             {saving ? 'Saving…' : 'Update password'}
           </button>
@@ -286,7 +291,9 @@ function ChangePasswordCard() {
           </button>
         </div>
       </form>
-    </FormSection>
+        </Modal>
+      )}
+    </>
   );
 }
 
