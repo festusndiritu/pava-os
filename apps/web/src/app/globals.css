@@ -22,6 +22,14 @@
   --color-status-bad: #C0362C;
   --color-status-badSoft: #FBEAE9;
 
+  /* Categories (payment methods and the like). Not status colours: green and amber would read as good and bad. */
+  --color-chart-1: #0559C9;
+  --color-chart-2: #C45A00;
+  --color-chart-3: #0F8B8D;
+  --color-chart-4: #7B4FBF;
+  --color-chart-5: #667085;
+  --color-chart-6: #C2417D;
+
   /* Login brand panel: follows the theme (soft blue in light, near-black in dark). */
   --color-brand-panel: #EAF1FD;
   --color-brand-panel-ink: #101828;
@@ -61,6 +69,13 @@
   --color-status-warnSoft: #2B2110;
   --color-status-bad: #F87171;
   --color-status-badSoft: #2B1616;
+
+  --color-chart-1: #4C8DF0;
+  --color-chart-2: #F59E42;
+  --color-chart-3: #2DD4BF;
+  --color-chart-4: #A78BFA;
+  --color-chart-5: #8A94A3;
+  --color-chart-6: #F472B6;
 
   --color-brand-panel: #12161C;
   --color-brand-panel-ink: #F2F4F7;
@@ -247,6 +262,10 @@ body {
     width: 2.75rem;
     height: 2.75rem;
   }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .data-num {

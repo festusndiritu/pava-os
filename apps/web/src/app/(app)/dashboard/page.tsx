@@ -1,33 +1,27 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  Boxes,
-  CalendarRange,
-  ExternalLink,
-  Receipt,
-  ShoppingCart,
-  TrendingUp,
-} from 'lucide-react';
+import { AlertTriangle, Boxes, ExternalLink, Receipt, TrendingUp } from 'lucide-react';
 import { useAuth } from '../../../lib/auth-context';
 import { ApiError } from '../../../lib/api';
 import { dashboardApi, type DashboardSummary } from '../../../lib/dashboard-api';
 import { useLive } from '../../../lib/live';
 import { OverviewHeader } from '../../../components/dashboard/OverviewHeader';
-import { PaymentMixChart, SalesTrendChart, TopProductsChart, WeekSparkline } from '../../../components/dashboard/DashboardCharts';
+import { PaymentMixChart, SalesTrendChart, Sparkline, TopProductsChart } from '../../../components/dashboard/DashboardCharts';
 import {
   Badge,
   EmptyState,
   IconAction,
+  KpiCell,
+  KpiStrip,
   ListRow,
+  Money,
   SectionCard,
   SectionLink,
   SectionSkeleton,
   Skeleton,
-  StatCard,
 } from '../../../components/dashboard/DashboardPrimitives';
-import { dayOverDay, fmtDate, money, plural, weekOverWeek } from '../../../components/dashboard/dashboard-derive';
+import { fmtDate, money, plural, trendBetween } from '../../../components/dashboard/dashboard-derive';
 
 const SALE_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' }> = {
   PAID: { label: 'Paid', tone: 'ok' },
@@ -36,21 +30,18 @@ const SALE_STATUS: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' |
   DRAFT: { label: 'Draft', tone: 'neutral' },
 };
 
-// Written out in full so Tailwind can see every class.
-const STAT_GRID: Record<number, string> = {
-  1: 'grid-cols-1',
-  2: 'grid-cols-1 sm:grid-cols-2',
-  3: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
-  4: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
-  5: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-5',
-};
-
 /**
  * The dashboard is pushed by the server (see lib/live.ts), so there is nothing to fetch. If the live
  * stream has delivered nothing after this long (a proxy that buffers it, an old API), load it once the
  * ordinary way so the screen is never left empty.
  */
 const FALLBACK_AFTER_MS = 6_000;
+
+/** "3 sales", and what was taken back out of the figure when something was returned. */
+function salesSub(figure: { count: number; returned: number }) {
+  const sales = `${figure.count} ${plural(figure.count, 'sale')}`;
+  return figure.returned > 0 ? `${sales} · ${money(figure.returned)} returned` : sales;
+}
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError && error.status >= 500) return 'The server ran into a problem. Please try again in a moment.';
@@ -90,8 +81,10 @@ export default function DashboardPage() {
 
   const nothingToShow = data && !data.sales && !data.lowStock && !data.recentSales && !data.topProducts;
 
-  const today = dayOverDay(data?.chart);
-  const week = weekOverWeek(data?.chart);
+  const sales = data?.sales;
+  const todayTrend = sales ? trendBetween(sales.today.total, sales.today.previous) : null;
+  const weekTrend = sales ? trendBetween(sales.week.total, sales.week.previous) : null;
+  const monthTrend = sales ? trendBetween(sales.month.total, sales.month.previous) : null;
   const lowStockCount = data?.lowStockCount ?? 0;
   const outOfStockCount = data?.outOfStockCount ?? 0;
   const lowStockShown = data?.lowStock?.length ?? 0;
@@ -102,7 +95,7 @@ export default function DashboardPage() {
   const loading = !data && !error;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 p-4 sm:p-6">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 sm:p-6">
       <OverviewHeader
         userName={user.name}
         data={data}
@@ -128,7 +121,7 @@ export default function DashboardPage() {
           </span>
 
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
+            <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
               We couldn&apos;t load the dashboard
             </p>
             <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>
@@ -150,11 +143,7 @@ export default function DashboardPage() {
 
       {loading && (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[...Array(4)].map((_, i) => (
-              <Skeleton key={i} className="h-28" />
-            ))}
-          </div>
+          <Skeleton className="h-36 rounded-xl" />
           <SectionSkeleton heightClass="h-64" />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <SectionSkeleton heightClass="h-56" />
@@ -182,62 +171,59 @@ export default function DashboardPage() {
       )}
 
       {data && statCount > 0 && (
-        <div className={`grid gap-4 ${STAT_GRID[statCount]}`}>
+        <KpiStrip columns={statCount}>
           {data.sales && (
             <>
-              <StatCard
+              <KpiCell
                 label="Today"
-                value={money(data.sales.today.total)}
-                sub={`${data.sales.today.count} ${plural(data.sales.today.count, 'sale')}`}
-                icon={ShoppingCart}
-                tone="neutral"
-                trend={today?.trend}
-                trendComparison="vs yesterday"
+                value={<Money value={data.sales.today.total} />}
+                context={salesSub(data.sales.today)}
+                trend={todayTrend}
+                trendComparison="vs same time yesterday"
+                trendNote="No sales by this time yesterday"
                 href={salesHref}
               />
 
-              <StatCard
+              <KpiCell
                 label="Last 7 days"
-                value={money(data.sales.week.total)}
-                sub={`${data.sales.week.count} ${plural(data.sales.week.count, 'sale')}`}
-                icon={TrendingUp}
-                tone="ok"
-                trend={week?.trend}
+                value={<Money value={data.sales.week.total} />}
+                context={salesSub(data.sales.week)}
+                trend={weekTrend}
                 trendComparison="vs previous 7 days"
-                footer={data.chart ? <WeekSparkline chart={data.chart} /> : undefined}
+                trendNote="No sales in the previous 7 days"
+                footer={data.chart ? <Sparkline chart={data.chart} days={7} id="spark-7" /> : undefined}
                 href={salesHref}
               />
 
-              <StatCard
+              <KpiCell
                 label="Last 30 days"
-                value={money(data.sales.month.total)}
-                sub={`${data.sales.month.count} ${plural(data.sales.month.count, 'sale')}`}
-                icon={CalendarRange}
-                tone="neutral"
+                value={<Money value={data.sales.month.total} />}
+                context={salesSub(data.sales.month)}
+                trend={monthTrend}
+                trendComparison="vs previous 30 days"
+                trendNote="No sales in the previous 30 days"
+                footer={data.chart ? <Sparkline chart={data.chart} days={30} id="spark-30" /> : undefined}
                 href={salesHref}
               />
             </>
           )}
 
           {data.lowStock && (
-            <StatCard
+            <KpiCell
               label="Low stock"
-              value={String(lowStockCount)}
-              sub={
+              value={<span className="num">{lowStockCount}</span>}
+              context={
                 outOfStockCount > 0
                   ? `${outOfStockCount} out of stock`
                   : `${plural(lowStockCount, 'item')} at or below threshold`
               }
-              icon={Boxes}
-              tone={outOfStockCount > 0 ? 'bad' : lowStockCount > 0 ? 'warn' : 'ok'}
               href={hasPermission('INVENTORY') ? '/inventory?filter=low' : undefined}
             />
           )}
-
-        </div>
+        </KpiStrip>
       )}
 
-      {data?.chart && <SalesTrendChart chart={data.chart} />}
+      {data?.chart && data.sales && <SalesTrendChart chart={data.chart} sales={data.sales} />}
 
       {(data?.topProducts || data?.paymentMix) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -251,13 +237,12 @@ export default function DashboardPage() {
               <SectionCard
                 title="Revenue by product"
                 description="Top sellers, last 30 days"
-                icon={TrendingUp}
               >
                 <EmptyState icon={TrendingUp} line="Nothing sold in the last 30 days." />
               </SectionCard>
             ))}
 
-          {data?.paymentMix && <PaymentMixChart slices={data.paymentMix} />}
+          {data?.paymentMix && <PaymentMixChart slices={data.paymentMix} returned={data.sales?.month.returned ?? 0} />}
         </div>
       )}
 
@@ -270,8 +255,6 @@ export default function DashboardPage() {
                 ? `Showing ${lowStockShown} of ${lowStockCount} · largest shortfall first`
                 : 'At or below the reorder threshold'
             }
-            icon={AlertTriangle}
-            iconTone="warn"
             action={
               <IconAction
                 href="/inventory?filter=low"
@@ -321,9 +304,7 @@ export default function DashboardPage() {
         {data?.recentSales && (
           <SectionCard
             title="Recent sales"
-            description="Latest invoiced and paid documents"
-            icon={Receipt}
-            iconTone="neutral"
+            description="Latest invoices and receipts"
             action={
               hasPermission('INVOICES') ? (
                 <IconAction href="/invoices" label="View invoices" icon={ExternalLink} />
@@ -336,7 +317,10 @@ export default function DashboardPage() {
               )}
 
               {data.recentSales.map((s) => {
-                const status = SALE_STATUS[s.status];
+                // Part-paid is not a status of its own: it is an open invoice with money against it.
+                const partPaid = s.status === 'INVOICED' && s.paid > 0;
+                const status = partPaid ? { label: 'Part-paid', tone: 'warn' as const } : SALE_STATUS[s.status];
+                const owing = s.status === 'INVOICED' ? s.total - s.paid : 0;
 
                 return (
                   <ListRow
@@ -348,8 +332,9 @@ export default function DashboardPage() {
                         {status && <Badge label={status.label} tone={status.tone} />}
 
                         <span className="truncate">
-                          {fmtDate(s.createdAt)}
+                          {fmtDate(s.date)}
                           {s.paymentMethod ? ` · ${s.paymentMethod}` : ''}
+                          {owing > 0 ? ` · ${money(owing)} owing` : ''}
                         </span>
                       </>
                     }

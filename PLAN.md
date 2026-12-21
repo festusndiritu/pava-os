@@ -22,7 +22,7 @@ Rules for every patch:
 | 5 | [Leads activity log](#5-leads-activity-log) | yes | patch ready (reworked as a relationship log) |
 | 6 | [Partial and merged invoices](#6-partial-and-merged-invoices) | yes | patch ready (part payments, merging) |
 | 7 | [Live updates](#7-live-updates) | yes | patch ready |
-| 8 | [Dashboard fixes](#8-dashboard-fixes) | no | planned |
+| 8 | [Dashboard fixes](#8-dashboard-fixes) | no | patch ready |
 
 Small and self-contained items go first so each can be checked on a phone
 quickly. Invoices go last because they change money rules and the schema; they
@@ -246,5 +246,43 @@ dashboard open; no `LISTEN` connection goes through a pooler.
 
 ## 8. Dashboard fixes
 
-Planned. See the list in `PLAN-live-dashboard.md`: one definition of revenue,
-summary in SQL, fair trends, chart and card fixes.
+**Problem.** The dashboard's numbers did not agree with each other or with the
+Invoices screen: product revenue counted unpaid invoices and ignored the bill
+discount, returns never reduced sales, recent sales used the wrong date for
+converted quotes and showed part-paid invoices as unpaid, and trends set a
+half-finished day or week against a finished one. It also loaded 180 days of
+sales into memory on every refresh.
+
+**Change.**
+
+- `DashboardService.summary` aggregates in SQL (one pass per window, one for the
+  daily chart) with the single definition of a sale in README, *Dashboard
+  figures*. The response adds `returned`, `previous` and a 90-day `quarter`
+  window to each sales figure, and `paid` and `date` to each recent sale.
+- Equal-length comparison windows; the live query also re-works itself every
+  five minutes so "the same time yesterday" stays right.
+- Charts: the sales trend is bars (a day with net returns draws below the line);
+  revenue by product is a ranked list with full names; payment mix uses
+  category colours instead of status colours, and says how much was returned.
+- Layout and type, in the spirit of a quiet billing dashboard: the headline
+  figures are one card with hairline dividers (Today, 7 days, 30 days, Low
+  stock), not four boxes. Labels are small, muted and uppercase; amounts are
+  large and regular weight with a small muted "KSh"; numbers use the sans font
+  with tabular figures instead of monospace. Each figure has a trend line
+  (arrow, percentage, muted comparison) or a reason when there is nothing to
+  compare with, and a thin sparkline for 7 and 30 days. Section cards lose the
+  tinted icon chips and use a medium-weight title with a muted subtitle.
+- Header: greeting at regular weight with the name in the accent colour, a
+  small outlined "Live" tag (amber and a Reload button only when it is not
+  live), and "Needs attention" as one slim row of plain links with no boxes
+  inside boxes. The date shows only below `md`, where the top bar hides it.
+  Recent sales show *Part-paid* and what is owing.
+
+**Not done.** Money collected on part payments is still not in Today, 7d or 30d
+until the invoice is fully paid; a "Collected today" figure would be its own item.
+Returns against an unpaid invoice are not deducted anywhere.
+
+**Done when.** The cards, chart header, payment mix and product revenue
+reconcile on the same data; a sale then a part-return changes Today by the net
+amount; a quote invoiced today is first in recent sales; two products with the
+same first 14 characters are told apart.

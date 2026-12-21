@@ -36,15 +36,6 @@ export function firstName(fullName: string) {
   return first || fullName;
 }
 
-export function timeAgo(then: number, now: number) {
-  const seconds = Math.max(0, Math.round((now - then) / 1000));
-  if (seconds < 45) return 'just now';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  return `${hours} h ago`;
-}
-
 export interface Trend {
   pct: number;
   direction: 'up' | 'down' | 'flat';
@@ -61,47 +52,6 @@ export function trendBetween(current: number, previous: number): Trend | null {
   return {
     pct: Math.abs(change),
     direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat',
-  };
-}
-
-const sum = (points: ChartPoint[]) => points.reduce((total, p) => total + p.total, 0);
-
-// The API returns the chart oldest-first and ending with today on the business calendar, so "today"
-// is the last point and "yesterday" the one before it — no day keys to rebuild (and get wrong) on
-// the client.
-export function dayOverDay(chart: ChartPoint[] | undefined) {
-  if (!chart || chart.length < 2) return null;
-
-  const today = chart[chart.length - 1].total;
-  const yesterday = chart[chart.length - 2].total;
-
-  return { today, yesterday, trend: trendBetween(today, yesterday) };
-}
-
-export function weekOverWeek(chart: ChartPoint[] | undefined) {
-  if (!chart || chart.length === 0) return null;
-
-  const current = sum(chart.slice(-7));
-  const previous = sum(chart.slice(-14, -7));
-
-  return { current, previous, trend: trendBetween(current, previous) };
-}
-
-/** The last `days` points, the `days` before them, and their totals. */
-export function splitPeriods(chart: ChartPoint[], days: number) {
-  const current = chart.slice(-days);
-  const earlier = chart.slice(-days * 2, -days);
-
-  const total = sum(current);
-  const previousTotal = sum(earlier);
-  const comparable = earlier.length === current.length && previousTotal > 0;
-
-  return {
-    current,
-    previous: comparable ? earlier : [],
-    total,
-    previousTotal,
-    trend: comparable ? trendBetween(total, previousTotal) : null,
   };
 }
 
@@ -169,16 +119,18 @@ export function paymentLabel(method: string) {
   return PAYMENT_LABELS[method] ?? method;
 }
 
+// One colour per method, all different, none of them a status colour.
 const PAYMENT_COLORS: Record<string, string> = {
-  CASH: 'var(--color-status-ok)',
-  MPESA: 'var(--color-accent)',
-  CARD: 'var(--color-ink-400)',
-  CREDIT: 'var(--color-status-warn)',
-  STORE_CREDIT: 'var(--color-status-ok)',
+  CASH: 'var(--color-chart-1)',
+  MPESA: 'var(--color-chart-3)',
+  CARD: 'var(--color-chart-4)',
+  MIXED: 'var(--color-chart-2)',
+  CREDIT: 'var(--color-chart-6)',
+  STORE_CREDIT: 'var(--color-chart-5)',
 };
 
 export function paymentColor(method: string) {
-  return PAYMENT_COLORS[method] ?? 'var(--color-ink-600)';
+  return PAYMENT_COLORS[method] ?? 'var(--color-chart-5)';
 }
 
 export function truncate(value: string, max: number) {

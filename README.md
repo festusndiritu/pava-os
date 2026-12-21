@@ -196,6 +196,28 @@ database traffic (see [Deployment](#deployment)).
 Do not reintroduce fixed-interval polling (`setInterval`) that touches the
 database. Schedule to a specific time or react to an event instead.
 
+### Dashboard figures
+
+One definition of a sale everywhere on the dashboard: an invoice or receipt that
+is fully **PAID**, counted on the day it was paid (`paidAt`), **net of returns**
+counted on the day of the return at the amount refunded (which already has the
+bill-level discount taken off). Quotes, delivery notes and merged statements are
+never sales. A part-paid invoice is not a sale yet: it shows under *unpaid* with
+what is still owed. Returns against an unpaid invoice are not deducted.
+
+- Trends compare equal stretches of time: "so far today" against the same hours
+  yesterday, the last 7 (30, 90) days up to now against the same length ending
+  that long ago. The server returns the previous figure beside each total.
+- Revenue by product uses the same basis, with the bill discount spread over the
+  lines the way a return spreads it, less what came back.
+- Payment mix is how customers paid, before returns.
+- Recent sales are ordered and dated by `invoicedAt ?? createdAt`, the date the
+  Invoices screen shows, so a quote invoiced today is at the top.
+- Business days are Nairobi days (`BUSINESS_TIMEZONE`), done in SQL.
+- Dashboard type: regular and medium weights only, muted labels, amounts in the
+  sans font with tabular figures (`.num`); `.data-num` (monospace) stays for
+  tables and codes.
+
 ### Live updates
 
 A change committed in the database reaches every open screen without a reload.
@@ -492,9 +514,9 @@ build a screen-specific confirm for it.
 - No automated tests yet.
 - A stock batch's unit cost can't be corrected after the stock is received or
   adjusted in, so units added without a cost stay uncosted.
-- Dashboard and analytics sums over long date ranges load every sale in the
-  range into memory. Fine at current volume; move them into SQL `GROUP BY` if
-  it grows.
+- Analytics sums over long date ranges load every sale in the range into memory.
+  Fine at current volume; move them into SQL `GROUP BY` if it grows. (The
+  dashboard already aggregates in SQL.)
 - API hardening (rate limiting, `helmet`) hasn't been done.
 - Audit writes are awaited inside requests (one extra round trip each). They
   are deliberately not deferred, so no entry can be lost.

@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  CircleAlert,
   FileText,
   PackagePlus,
   PackageSearch,
@@ -24,7 +24,7 @@ import {
   greetingFor,
   type AttentionItem,
 } from './dashboard-derive';
-import { Skeleton, toneColors } from './DashboardPrimitives';
+import { Skeleton } from './DashboardPrimitives';
 
 const ICONS = {
   stock: PackageSearch,
@@ -79,49 +79,22 @@ function QuickAction({
   );
 }
 
-function AttentionChip({
-  item,
-  linked,
-}: {
-  item: AttentionItem;
-  linked: boolean;
-}) {
-  const Icon = ICONS[item.icon];
-  const colors = toneColors(item.tone === 'bad' ? 'bad' : 'warn');
+/** One flagged thing, as a plain text link on the banner's own row: no box of its own. */
+function AttentionLink({ item, linked }: { item: AttentionItem; linked: boolean }) {
+  const dot = item.tone === 'bad' ? 'var(--color-status-bad)' : 'var(--color-status-warn)';
 
   const body = (
-    <span
-      className="group flex min-h-10 pointer-coarse:min-h-11 items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors"
-      style={{
-        borderColor: 'var(--color-border)',
-        backgroundColor: 'var(--color-surface)',
-        color: 'var(--color-ink-900)',
-        borderLeft: `3px solid ${colors.fg}`,
-      }}
-    >
-      <span
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
-        style={{ backgroundColor: colors.soft, color: colors.fg }}
-      >
-        <Icon size={13} strokeWidth={2} />
-      </span>
-
-      <span className="min-w-0 truncate">{item.label}</span>
-
-      {linked && (
-        <ArrowUpRight
-          size={13}
-          strokeWidth={1.8}
-          className="ml-auto shrink-0 opacity-40 transition-opacity group-hover:opacity-80"
-        />
-      )}
+    <span className="group inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-2 text-sm" style={{ color: 'var(--color-ink-900)' }}>
+      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dot }} />
+      <span className="min-w-0">{item.label}</span>
+      {linked && <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0 opacity-50 transition-opacity group-hover:opacity-100" />}
     </span>
   );
 
   if (!linked) return body;
 
   return (
-    <Link href={item.href} title={`Open ${item.href.split('?')[0].replace('/', '')}`} className="block">
+    <Link href={item.href} title={`Open ${item.href.split('?')[0].replace('/', '')}`} className="block rounded-md hover:underline">
       {body}
     </Link>
   );
@@ -176,12 +149,19 @@ function LiveIndicator({
       ? 'var(--color-status-ok)'
       : 'var(--color-status-warn)';
 
+  // Quiet while all is well: a small outlined pill, like a status tag. It only becomes a button when
+  // there is something the user can do about it.
   return (
     <div className="flex items-center gap-2 text-xs" style={{ color: hasError ? 'var(--color-status-bad)' : 'var(--color-ink-600)' }}>
-      <span className="flex items-center gap-1.5" role="status" aria-live="polite">
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5"
+        style={{ borderColor: 'var(--color-border)' }}
+        role="status"
+        aria-live="polite"
+      >
         <span
           aria-hidden="true"
-          className={`h-2 w-2 rounded-full ${live ? '' : 'animate-pulse motion-reduce:animate-none'}`}
+          className={`h-1.5 w-1.5 rounded-full ${live ? '' : 'animate-pulse motion-reduce:animate-none'}`}
           style={{ backgroundColor: dot }}
         />
         {label}
@@ -234,119 +214,54 @@ export function OverviewHeader({
   }).format(clock);
 
   return (
-    <div
-      className="flex flex-col gap-5 rounded-xl border p-5 sm:p-6"
-      style={{
-        borderColor: 'var(--color-border)',
-        backgroundColor: 'var(--color-surface)',
-        backgroundImage:
-          'radial-gradient(ellipse 60% 100% at 100% 0%, var(--color-accent-soft), transparent 70%)',
-        boxShadow: 'var(--shadow-card)',
-      }}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <div
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: 'var(--color-accent)' }}
-            />
-            <span
-              className="text-xs font-semibold uppercase tracking-[0.08em]"
-              style={{ color: 'var(--color-ink-600)' }}
-            >
-              Overview
-            </span>
-          </div>
-
-          <h1
-            className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]"
-            style={{ color: 'var(--color-ink-900)' }}
-          >
-            {greetingFor(clock)}, {firstName(userName)}.
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="text-2xl font-normal tracking-tight sm:text-[28px] sm:leading-9" style={{ color: 'var(--color-ink-900)' }}>
+            {greetingFor(clock)}, <span style={{ color: 'var(--color-accent)' }}>{firstName(userName)}</span>
           </h1>
 
-          <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            {dateLabel}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {/* The top bar already shows the date from md up. */}
+            <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
+              <span className="md:hidden">{dateLabel} · </span>
+              Here&apos;s how the shop is doing.
+            </p>
+            <LiveIndicator status={status} fallback={fallback} hasError={hasError} refreshing={refreshing} onReload={onReload} />
+          </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:items-end">
-          {actions.length > 0 && (
-            <div className="-mx-1 flex flex-nowrap gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:justify-end sm:overflow-visible sm:pb-0">
-              {actions.map((a) => (
-                <QuickAction key={a.href} {...a} />
-              ))}
-            </div>
-          )}
-
-          <LiveIndicator
-            status={status}
-            fallback={fallback}
-            hasError={hasError}
-            refreshing={refreshing}
-            onReload={onReload}
-          />
-        </div>
+        {actions.length > 0 && (
+          <div className="-mx-1 flex max-w-full flex-nowrap gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            {actions.map((a) => (
+              <QuickAction key={a.href} {...a} />
+            ))}
+          </div>
+        )}
       </div>
 
-      {!data && !hasError && <Skeleton className="h-[76px] w-full" />}
+      {!data && !hasError && <Skeleton className="h-11 w-full" />}
 
-      {data && (
+      {data && items.length > 0 && (
         <div
-          className="rounded-lg border p-3 sm:p-4"
-          style={{
-            borderColor: 'var(--color-border)',
-            backgroundColor: 'var(--color-bg)',
-          }}
+          className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border px-4 py-1.5"
+          style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}
         >
-          <div className="mb-3 flex items-center gap-2">
-            <span
-              className="flex h-6 w-6 items-center justify-center rounded-md"
-              style={
-                items.length > 0
-                  ? {
-                      backgroundColor: 'var(--color-status-warnSoft)',
-                      color: 'var(--color-status-warn)',
-                    }
-                  : {
-                      backgroundColor: 'var(--color-status-okSoft)',
-                      color: 'var(--color-status-ok)',
-                    }
-              }
-            >
-              {items.length > 0 ? (
-                <AlertTriangle size={13} strokeWidth={2} />
-              ) : (
-                <CheckCircle2 size={13} strokeWidth={2} />
-              )}
-            </span>
-
-            <div>
-              <p className="text-xs font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-                {items.length > 0 ? 'Needs attention' : 'All clear'}
-              </p>
-
-              <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>
-                {items.length > 0
-                  ? `${items.length} item${items.length === 1 ? '' : 's'} to review`
-                  : 'Nothing is flagged right now'}
-              </p>
-            </div>
-          </div>
-
-          {items.length > 0 && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((item) => (
-                <AttentionChip
-                  key={item.id}
-                  item={item}
-                  linked={hasPermission(item.module)}
-                />
-              ))}
-            </div>
-          )}
+          <p className="flex items-center gap-2 text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
+            <CircleAlert size={15} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-status-warn)' }} />
+            Needs attention
+          </p>
+          {items.map((item) => (
+            <AttentionLink key={item.id} item={item} linked={hasPermission(item.module)} />
+          ))}
         </div>
+      )}
+
+      {data && items.length === 0 && (
+        <p className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-ink-600)' }}>
+          <CheckCircle2 size={15} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--color-status-ok)' }} />
+          All clear. Nothing is flagged right now.
+        </p>
       )}
     </div>
   );
