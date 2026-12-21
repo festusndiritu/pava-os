@@ -1,5 +1,6 @@
 'use client';
 
+import { FormSection } from '../ui/FormSection';
 import { useState } from 'react';
 import { toast } from '../ui/Toast';
 import {
@@ -55,15 +56,8 @@ export function PrinterSetup() {
   const direct = mode !== 'browser';
 
   return (
-    <div className="mt-5 rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        Receipt printer (this device)
-      </h2>
-      <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-        Saved in this browser only.
-      </p>
-
-      <div className="mt-4 flex flex-col gap-2.5">
+    <FormSection title="Receipt printer (this device)" description="Saved in this browser only, as soon as you change it.">
+      <div className="flex flex-col gap-2.5">
         {MODES.map((m) => (
           <label key={m.value} className="flex cursor-pointer items-start gap-2.5 text-sm" style={{ color: 'var(--color-ink-900)' }}>
             <input type="radio" name="print-mode" className="mt-1" checked={mode === m.value} onChange={() => pick(m.value)} />
@@ -213,6 +207,6 @@ export function PrinterSetup() {
           </label>
         </>
       )}
-    </div>
+    </FormSection>
   );
 }

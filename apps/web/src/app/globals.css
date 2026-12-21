@@ -380,3 +380,8 @@ body {
 
 /* Chart tooltips: recharts defaults the value to black, unreadable in dark mode. */
 .recharts-tooltip-item, .recharts-tooltip-label { color: var(--color-ink-900) !important; }
+
+/* Text fields and their labels on settings screens. */
+.field { width: 100%; min-height: 2.5rem; border: 1px solid var(--color-border); border-radius: var(--radius-default); background: var(--color-bg); color: var(--color-ink-900); padding: 0.5rem 0.75rem; font-size: 0.875rem; outline: none; }
+.field:focus { border-color: var(--color-accent); }
+.field-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 500; color: var(--color-ink-900); }

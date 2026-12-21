@@ -7,28 +7,9 @@ import { DEFAULT_AVATAR } from '../../../lib/constants';
 import { Avatar, AvatarPicker } from '../../../components/Avatar';
 import { Switch } from '../../../components/ui/Switch';
 import { PinPad } from '../../../components/login/PinPad';
+import { FormSection } from '../../../components/ui/FormSection';
 import { toast } from '../../../components/ui/Toast';
 import { disablePush, enablePush, getPushStatus, type PushStatus } from '../../../lib/push';
-
-function Card({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        {title}
-      </h2>
-      {description && (
-        <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          {description}
-        </p>
-      )}
-      <div className="mt-4">{children}</div>
-    </div>
-  );
-}
-
-function fieldStyle() {
-  return { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
-}
 
 function NameAvatarCard() {
   const { user, refreshMe } = useAuth();
@@ -51,10 +32,10 @@ function NameAvatarCard() {
   }
 
   return (
-    <Card title="Profile" description="Your display name and avatar">
+    <FormSection title="Profile" description="Your display name and avatar">
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="name" className="text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-600)', letterSpacing: '0.06em' }}>
+          <label htmlFor="name" className="field-label">
             Display name
           </label>
           <input
@@ -62,13 +43,12 @@ function NameAvatarCard() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={saving}
-            className="w-full max-w-sm rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-            style={fieldStyle()}
+            className="field"
           />
         </div>
 
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-600)', letterSpacing: '0.06em' }}>
+          <p className="field-label">
             Avatar
           </p>
           <AvatarPicker name={name} value={avatar} onChange={setAvatar} />
@@ -85,7 +65,7 @@ function NameAvatarCard() {
           </button>
         </div>
       </form>
-    </Card>
+    </FormSection>
   );
 }
 
@@ -116,12 +96,12 @@ function NotificationsCard() {
   }
 
   return (
-    <div className="flex items-center justify-between rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        Notifications
-      </h2>
-      <Switch label="Notifications" checked={status === 'on'} disabled={busy || (status !== 'on' && status !== 'off')} onChange={toggle} />
-    </div>
+    <FormSection title="Notifications" description="Alerts on this device.">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm" style={{ color: 'var(--color-ink-900)' }}>Push notifications</span>
+        <Switch label="Push notifications" checked={status === 'on'} disabled={busy || (status !== 'on' && status !== 'off')} onChange={toggle} />
+      </div>
+    </FormSection>
   );
 }
 
@@ -157,16 +137,16 @@ function ChangePinCard() {
 
   if (!open) {
     return (
-      <Card title="PIN">
-        <button type="button" onClick={() => setOpen(true)} className="rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+      <FormSection title="PIN">
+        <button type="button" onClick={() => setOpen(true)} className="self-start rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
           Change PIN
         </button>
-      </Card>
+      </FormSection>
     );
   }
 
   return (
-    <Card title="Change PIN" description={step === 'current' ? 'Current PIN' : 'New PIN'}>
+    <FormSection title="Change PIN" description={step === 'current' ? 'Current PIN' : 'New PIN'}>
       <div className="flex justify-center py-2">
         <PinPad
           key={step}
@@ -186,7 +166,7 @@ function ChangePinCard() {
       <button type="button" onClick={reset} disabled={saving} className="mt-2 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
         Cancel
       </button>
-    </Card>
+    </FormSection>
   );
 }
 
@@ -211,10 +191,10 @@ function ChangePasswordCard() {
   }
 
   return (
-    <Card title="Change password">
+    <FormSection title="Change password">
       <form onSubmit={handleSubmit} className="flex max-w-sm flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="current-password" className="text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-600)', letterSpacing: '0.06em' }}>
+          <label htmlFor="current-password" className="field-label">
             Current password
           </label>
           <input
@@ -224,12 +204,11 @@ function ChangePasswordCard() {
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             disabled={saving}
-            className="rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-            style={fieldStyle()}
+            className="field"
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="new-password" className="text-xs font-semibold uppercase" style={{ color: 'var(--color-ink-600)', letterSpacing: '0.06em' }}>
+          <label htmlFor="new-password" className="field-label">
             New password
           </label>
           <input
@@ -240,8 +219,7 @@ function ChangePasswordCard() {
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             disabled={saving}
-            className="rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-            style={fieldStyle()}
+            className="field"
           />
         </div>
 
@@ -254,7 +232,7 @@ function ChangePasswordCard() {
           {saving ? 'Saving…' : 'Update password'}
         </button>
       </form>
-    </Card>
+    </FormSection>
   );
 }
 
@@ -263,22 +241,22 @@ export default function ProfilePage() {
   if (!user) return null;
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <div className="flex items-center gap-3">
-        <Avatar name={user.name} avatar={user.avatar} size={44} />
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            My profile
-          </h1>
-          <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            {user.role === 'ADMIN' ? 'Administrator' : 'Staff'} account
-          </p>
+    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5 p-4 sm:p-6">
+      <header className="flex items-center gap-4 rounded-xl border p-5" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+        <Avatar name={user.name} avatar={user.avatar} size={72} />
+        <div className="min-w-0">
+          <h1 className="page-title truncate" style={{ color: 'var(--color-ink-900)' }}>{user.name}</h1>
+          <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>{user.role === 'ADMIN' ? 'Administrator' : 'Staff'}</p>
+        </div>
+      </header>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <NameAvatarCard />
+        <div className="flex flex-col gap-5">
+          {user.role === 'STAFF' ? <ChangePinCard /> : <ChangePasswordCard />}
+          <NotificationsCard />
         </div>
       </div>
-
-      <NameAvatarCard />
-      <NotificationsCard />
-      {user.role === 'STAFF' ? <ChangePinCard /> : <ChangePasswordCard />}
     </div>
   );
 }

@@ -8,28 +8,41 @@ import { toast } from '../../../components/ui/Toast';
 import { NumericInput, PhoneInput, toNumber } from '../../../components/ui/inputs';
 import { PrinterSetup } from '../../../components/settings/PrinterSetup';
 
-const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
-const labelClass = 'mb-1.5 block text-xs font-semibold uppercase';
-const labelStyle = { color: 'var(--color-ink-600)', letterSpacing: '0.06em' };
+const TABS = [
+  { id: 'business', label: 'Business', hint: 'Name and contacts' },
+  { id: 'documents', label: 'Documents', hint: 'Numbering, payment, footer' },
+  { id: 'stock', label: 'Sales and stock', hint: 'Pricing and reordering' },
+  { id: 'printer', label: 'Printer', hint: 'This device only' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
 
-function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+const line = { borderColor: 'var(--color-border)' };
+const muted = { color: 'var(--color-ink-600)' };
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-      <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        {title}
-      </h2>
-      {description && (
-        <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          {description}
-        </p>
-      )}
-      <div className="mt-4 flex flex-col gap-3.5">{children}</div>
-    </div>
+    <section className="rounded-xl border" style={{ ...line, backgroundColor: 'var(--color-surface)' }}>
+      <h2 className="border-b px-5 py-3.5 text-sm font-medium" style={line}>{title}</h2>
+      <div className="divide-y divide-[var(--color-border)]">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <label className="grid gap-2 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:gap-6">
+      <span>
+        <span className="block text-sm" style={{ color: 'var(--color-ink-900)' }}>{label}</span>
+        {hint && <span className="mt-0.5 block text-xs leading-relaxed" style={muted}>{hint}</span>}
+      </span>
+      {children}
+    </label>
   );
 }
 
 export default function SettingsPage() {
   const { hasPermission } = useAuth();
+  const [tab, setTab] = useState<TabId>('business');
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
   const [form, setForm] = useState<Partial<BusinessSettings>>({});
   const [saving, setSaving] = useState(false);
@@ -62,6 +75,18 @@ export default function SettingsPage() {
         </p>
       </div>
     );
+  }
+
+  const saved = settings;
+  const textFields = ['businessName', 'address', 'phone', 'email', 'quotePrefix', 'invoicePrefix', 'receiptPrefix', 'deliveryNotePrefix', 'documentFooter', 'paymentDetails'] as const;
+  const numberFields: ReadonlyArray<readonly [string, number, (v: string) => void]> = saved
+    ? ([[rounding, saved.roundingIncrement, setRounding], [lowStock, saved.lowStockThreshold, setLowStock], [validityDays, saved.quoteValidityDays, setValidityDays], [leadDays, saved.leadTimeDays, setLeadDays], [coverDays, saved.coverDays, setCoverDays], [serviceLevel, saved.serviceLevel, setServiceLevel]] as const)
+    : [];
+  const dirty = !!saved && (textFields.some((k) => (form[k] ?? '') !== (saved[k] ?? '')) || numberFields.some(([text, value]) => text !== String(value)));
+
+  function discard() {
+    if (saved) setForm(saved);
+    numberFields.forEach(([, value, set]) => set(String(value)));
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -135,132 +160,128 @@ export default function SettingsPage() {
   if (!settings) {
     return (
       <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-        <div className="h-40 animate-pulse rounded-lg" style={{ backgroundColor: 'var(--color-border)' }} />
+        <div className="h-64 animate-pulse rounded-xl" style={{ backgroundColor: 'var(--color-border)' }} />
       </div>
     );
   }
 
+  const year = new Date().getFullYear();
+
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-          Settings
-        </h1>
-        <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          Business identity, document numbering, and commercial defaults.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 sm:p-6">
+      <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>Settings</h1>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-        <Section title="Business identity" description="Shown on documents">
-          <div>
-            <label htmlFor="settings-business-name" className={labelClass} style={labelStyle}>Business name</label>
-            <input id="settings-business-name" value={form.businessName ?? ''} onChange={(e) => setForm((f) => ({ ...f, businessName: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+      <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:sticky lg:top-20 lg:flex-col">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} className="shrink-0 rounded-lg px-3 py-2 text-left" style={{ backgroundColor: tab === t.id ? 'var(--color-accent-soft)' : 'transparent' }}>
+              <span className="block text-sm font-medium" style={{ color: tab === t.id ? 'var(--color-accent)' : 'var(--color-ink-900)' }}>{t.label}</span>
+              <span className="hidden text-xs lg:block" style={muted}>{t.hint}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className={`grid min-w-0 items-start gap-5 ${tab === 'business' || tab === 'documents' ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : 'max-w-3xl'}`}>
+          <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-5">
+            {tab === 'business' && (
+              <Panel title="Business">
+              <Row label="Business name">
+                <input value={form.businessName ?? ''} onChange={(e) => setForm((f) => ({ ...f, businessName: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Address">
+                <input value={form.address ?? ''} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Phone">
+                <PhoneInput value={form.phone ?? ''} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} className="field" />
+              </Row>
+              <Row label="Email">
+                <input value={form.email ?? ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} className="field" />
+              </Row>
+              </Panel>
+            )}
+
+            {tab === 'documents' && (
+              <>
+              <Panel title="Numbering">
+              <Row label="Quote prefix" hint={`Next: ${settings.quotePrefix}-${year}-${String(settings.nextQuoteSeq).padStart(6, '0')}`}>
+                <input value={form.quotePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, quotePrefix: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Invoice prefix" hint={`Next: ${settings.invoicePrefix}-${year}-${String(settings.nextInvoiceSeq).padStart(6, '0')}`}>
+                <input value={form.invoicePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, invoicePrefix: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Receipt prefix" hint={`Next: ${settings.receiptPrefix}-${year}-${String(settings.nextReceiptSeq).padStart(6, '0')}`}>
+                <input value={form.receiptPrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, receiptPrefix: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Delivery note prefix" hint={"Uses the same number as its order."}>
+                <input value={form.deliveryNotePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, deliveryNotePrefix: e.target.value }))} className="field" />
+              </Row>
+              </Panel>
+              <Panel title="Printed text">
+              <Row label="Payment details" hint={"Shown on quotes and invoices."}>
+                <textarea rows={3} value={form.paymentDetails ?? ''} onChange={(e) => setForm((f) => ({ ...f, paymentDetails: e.target.value }))} className="field" />
+              </Row>
+              <Row label="Footer" hint={"Printed at the bottom of documents."}>
+                <textarea rows={2} value={form.documentFooter ?? ''} onChange={(e) => setForm((f) => ({ ...f, documentFooter: e.target.value }))} className="field" />
+              </Row>
+              </Panel>
+              </>
+            )}
+
+            {tab === 'stock' && (
+              <>
+              <Panel title="Sales">
+              <Row label="Price rounding (KSh)" hint="Round POS prices up to a multiple of this.">
+                <NumericInput min={1} value={rounding} onChange={setRounding} className="field data-num" />
+              </Row>
+              <Row label="Quote validity (days)" hint="How long new quotes hold their prices.">
+                <NumericInput min={1} value={validityDays} onChange={setValidityDays} className="field data-num" />
+              </Row>
+              </Panel>
+              <Panel title="Stock and reordering">
+              <Row label="Low-stock threshold" hint="Flag items at or below this quantity.">
+                <NumericInput value={lowStock} onChange={setLowStock} className="field data-num" />
+              </Row>
+              <Row label="Restock time (days)" hint="From ordering to arrival. Override single items on the Reorder tab.">
+                <NumericInput value={leadDays} onChange={setLeadDays} className="field data-num" />
+              </Row>
+              <Row label="Order covers (days)" hint="How many days of sales an order should last.">
+                <NumericInput min={1} value={coverDays} onChange={setCoverDays} className="field data-num" />
+              </Row>
+              <Row label="Service level (%)" hint="Higher keeps a bigger safety buffer (80–99).">
+                <NumericInput min={80} value={serviceLevel} onChange={setServiceLevel} className="field data-num" />
+              </Row>
+              </Panel>
+              </>
+            )}
+
+        {dirty && (
+          <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-xl border px-4 py-3 max-md:bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))]" style={{ backgroundColor: 'var(--color-surface-raised)', borderColor: 'var(--color-border)' }}>
+            <p className="mr-auto text-sm" style={{ color: 'var(--color-ink-600)' }}>Unsaved changes</p>
+            <button type="button" onClick={discard} disabled={saving} className="rounded-md px-3 py-2 text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>Discard</button>
+            <button type="submit" disabled={saving} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </button>
           </div>
-          <div>
-            <label htmlFor="settings-address" className={labelClass} style={labelStyle}>Address</label>
-            <input id="settings-address" value={form.address ?? ''} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="settings-phone" className={labelClass} style={labelStyle}>Phone</label>
-              <PhoneInput id="settings-phone" value={form.phone ?? ''} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-            </div>
-            <div>
-              <label htmlFor="settings-email" className={labelClass} style={labelStyle}>Email</label>
-              <input id="settings-email" value={form.email ?? ''} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-            </div>
-          </div>
-        </Section>
+        )}
+          </form>
 
-        <Section title="Document numbering" description="Prefixes for new documents">
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label htmlFor="settings-quote-prefix" className={labelClass} style={labelStyle}>Quote prefix</label>
-              <input id="settings-quote-prefix" value={form.quotePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, quotePrefix: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Next: {settings.quotePrefix}-{new Date().getFullYear()}-{String(settings.nextQuoteSeq).padStart(6, '0')}</p>
-            </div>
-            <div>
-              <label htmlFor="settings-invoice-prefix" className={labelClass} style={labelStyle}>Invoice prefix</label>
-              <input id="settings-invoice-prefix" value={form.invoicePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, invoicePrefix: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Next: {settings.invoicePrefix}-{new Date().getFullYear()}-{String(settings.nextInvoiceSeq).padStart(6, '0')}</p>
-            </div>
-            <div>
-              <label htmlFor="settings-receipt-prefix" className={labelClass} style={labelStyle}>Receipt prefix</label>
-              <input id="settings-receipt-prefix" value={form.receiptPrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, receiptPrefix: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Next: {settings.receiptPrefix}-{new Date().getFullYear()}-{String(settings.nextReceiptSeq).padStart(6, '0')}</p>
-            </div>
-            <div>
-              <label htmlFor="settings-delivery-note-prefix" className={labelClass} style={labelStyle}>Delivery note prefix</label>
-              <input id="settings-delivery-note-prefix" value={form.deliveryNotePrefix ?? ''} onChange={(e) => setForm((f) => ({ ...f, deliveryNotePrefix: e.target.value }))} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>A delivery note reuses its order&apos;s number: {settings.invoicePrefix}-{new Date().getFullYear()}-000012 prints as {form.deliveryNotePrefix || settings.deliveryNotePrefix}-{new Date().getFullYear()}-000012</p>
-            </div>
-          </div>
-        </Section>
+          {tab === 'printer' && <PrinterSetup />}
 
-        <Section title="Commercial defaults">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div>
-              <label htmlFor="settings-rounding-increment-ksh" className={labelClass} style={labelStyle}>Rounding increment (KSh)</label>
-              <NumericInput id="settings-rounding-increment-ksh" min={1} required value={rounding} onChange={setRounding} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Round POS prices up to a multiple of this.</p>
-            </div>
-            <div>
-              <label htmlFor="settings-low-stock-threshold" className={labelClass} style={labelStyle}>Low-stock threshold</label>
-              <NumericInput id="settings-low-stock-threshold" required value={lowStock} onChange={setLowStock} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Low-stock threshold</p>
-            </div>
-            <div>
-              <label htmlFor="settings-quote-validity-days" className={labelClass} style={labelStyle}>Quote validity (days)</label>
-              <NumericInput id="settings-quote-validity-days" min={1} required value={validityDays} onChange={setValidityDays} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>New quotes hold their prices this long.</p>
-            </div>
-          </div>
-        </Section>
-
-        <Section title="Reorder planning">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div>
-              <label htmlFor="settings-lead-time-days" className={labelClass} style={labelStyle}>Restock takes (days)</label>
-              <NumericInput id="settings-lead-time-days" required value={leadDays} onChange={setLeadDays} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Usual time from ordering to stock arriving. Set a longer time for single items (like cement) on the Reorder tab.</p>
-            </div>
-            <div>
-              <label htmlFor="settings-cover-days" className={labelClass} style={labelStyle}>Order covers (days)</label>
-              <NumericInput id="settings-cover-days" min={1} required value={coverDays} onChange={setCoverDays} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>How many days of sales an order should last. Keep it low if space is tight.</p>
-            </div>
-            <div>
-              <label htmlFor="settings-service-level" className={labelClass} style={labelStyle}>Don&apos;t run out (%)</label>
-              <NumericInput id="settings-service-level" min={80} required value={serviceLevel} onChange={setServiceLevel} className="w-full rounded-md border px-3 py-2 text-sm data-num outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>Higher keeps a bigger safety buffer (80–99).</p>
-            </div>
-          </div>
-        </Section>
-
-        <Section title="Payment details" description="Shown on quotes and invoices">
-          <textarea
-            value={form.paymentDetails ?? ''}
-            onChange={(e) => setForm((f) => ({ ...f, paymentDetails: e.target.value }))}
-            rows={3}
-            placeholder={'e.g.\nM-Pesa Till: 123456\nBank: Equity, Acc. 0123456789'}
-            className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-            style={inputStyle}
-          />
-        </Section>
-
-        <Section title="Document footer" description="Printed on documents">
-          <textarea value={form.documentFooter ?? ''} onChange={(e) => setForm((f) => ({ ...f, documentFooter: e.target.value }))} rows={2} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-        </Section>
-
-        <div className="flex items-center gap-3">
-          <button type="submit" disabled={saving} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
-            {saving ? 'Saving…' : 'Save changes'}
-          </button>
+          {(tab === 'business' || tab === 'documents') && (
+            <aside aria-label="Document preview" className="xl:sticky xl:top-20">
+              <p className="mb-2 text-xs" style={muted}>How your documents will read</p>
+              <div className="printable-doc break-words rounded-xl p-5 text-xs leading-relaxed">
+                <p className="text-base font-semibold">{form.businessName || 'Business name'}</p>
+                <p>{form.address}</p>
+                <p>{[form.phone, form.email].filter(Boolean).join(' · ')}</p>
+                <p className="mt-4 border-y py-2 font-medium">Invoice {form.invoicePrefix}-{year}-{String(settings.nextInvoiceSeq).padStart(6, '0')}</p>
+                {form.paymentDetails && <p className="mt-4 whitespace-pre-line">{form.paymentDetails}</p>}
+                {form.documentFooter && <p className="mt-4 whitespace-pre-line text-center">{form.documentFooter}</p>}
+              </div>
+            </aside>
+          )}
         </div>
-      </form>
-
-      <PrinterSetup />
+      </div>
     </div>
   );
 }
