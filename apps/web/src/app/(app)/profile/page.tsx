@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronRight, KeyRound } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../../lib/auth-context';
 import { api, ApiError } from '../../../lib/api';
@@ -17,18 +18,35 @@ function NameAvatarCard() {
   const [avatar, setAvatar] = useState(user?.avatar ?? DEFAULT_AVATAR);
   const [saving, setSaving] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  const dirty = name.trim() !== (user?.name ?? '');
+
+  async function save(next: { name: string; avatar: typeof avatar }, message: string) {
     setSaving(true);
     try {
-      await api.patch('/auth/profile', { name, avatar });
+      await api.patch('/auth/profile', next);
       await refreshMe();
-      toast.success('Profile saved');
+      toast.success(message);
+      return true;
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't save profile");
+      return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  async function pickAvatar(next: typeof avatar) {
+    if (saving || next === avatar) return;
+    const previous = avatar;
+    setAvatar(next);
+    // The saved name, so a half-typed one is not committed by picking a colour.
+    if (!(await save({ name: user?.name ?? name, avatar: next }, 'Avatar updated'))) setAvatar(previous);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!dirty || !name.trim()) return;
+    if (await save({ name: name.trim(), avatar }, 'Name saved')) setName(name.trim());
   }
 
   return (
@@ -51,19 +69,19 @@ function NameAvatarCard() {
           <p className="field-label">
             Avatar
           </p>
-          <AvatarPicker name={name} value={avatar} onChange={setAvatar} />
+          <AvatarPicker name={name} value={avatar} onChange={pickAvatar} />
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-md px-4 py-2 text-sm font-medium text-on-accent transition-colors disabled:opacity-60"
-            style={{ backgroundColor: 'var(--color-accent)' }}
-          >
-            {saving ? 'Saving…' : 'Save changes'}
-          </button>
-        </div>
+        {dirty && (
+          <div className="flex items-center gap-2">
+            <button type="submit" disabled={saving || !name.trim()} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
+              {saving ? 'Saving…' : 'Save name'}
+            </button>
+            <button type="button" onClick={() => setName(user?.name ?? '')} disabled={saving} className="rounded-md px-3 py-2 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
+              Cancel
+            </button>
+          </div>
+        )}
       </form>
     </FormSection>
   );
@@ -105,9 +123,25 @@ function NotificationsCard() {
   );
 }
 
+function SecurityRow({ title, hint, onClick }: { title: string; hint: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 rounded-xl border p-4 text-left transition-colors hover:bg-[var(--color-bg)]" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: 'var(--color-accent-soft)', color: 'var(--color-accent)' }}>
+        <KeyRound size={18} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>{title}</span>
+        <span className="block text-xs" style={{ color: 'var(--color-ink-600)' }}>{hint}</span>
+      </span>
+      <ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" style={{ color: 'var(--color-ink-400)' }} />
+    </button>
+  );
+}
+
 function ChangePinCard() {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<'current' | 'new'>('current');
+  const [step, setStep] = useState<'current' | 'new' | 'confirm'>('current');
+  const [newPin, setNewPin] = useState('');
   const [currentPin, setCurrentPin] = useState('');
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -136,17 +170,11 @@ function ChangePinCard() {
   }
 
   if (!open) {
-    return (
-      <FormSection title="PIN">
-        <button type="button" onClick={() => setOpen(true)} className="self-start rounded-md border px-4 py-2 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-          Change PIN
-        </button>
-      </FormSection>
-    );
+    return <SecurityRow title="Change PIN" hint="Used to unlock the app" onClick={() => setOpen(true)} />;
   }
 
   return (
-    <FormSection title="Change PIN" description={step === 'current' ? 'Current PIN' : 'New PIN'}>
+    <FormSection title="Change PIN" description={step === 'current' ? 'Current PIN' : step === 'new' ? 'New PIN' : 'Enter the new PIN again'}>
       <div className="flex justify-center py-2">
         <PinPad
           key={step}
@@ -157,8 +185,14 @@ function ChangePinCard() {
             if (step === 'current') {
               setCurrentPin(pin);
               setStep('new');
-            } else {
+            } else if (step === 'new') {
+              setNewPin(pin);
+              setStep('confirm');
+            } else if (pin === newPin) {
               submitNewPin(pin);
+            } else {
+              toast.error("PINs don't match. Choose the new PIN again.");
+              setStep('new');
             }
           }}
         />
@@ -174,20 +208,34 @@ function ChangePasswordCard() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const mismatch = confirm.length > 0 && confirm !== newPassword;
+
+  function close() {
+    setOpen(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirm('');
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (newPassword !== confirm) return;
     setSaving(true);
     try {
       await api.post('/auth/change-password', { currentPassword, newPassword });
       toast.success('Password changed');
-      setCurrentPassword('');
-      setNewPassword('');
+      close();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Couldn't change password");
     } finally {
       setSaving(false);
     }
+  }
+
+  if (!open) {
+    return <SecurityRow title="Change password" hint="Used to sign in" onClick={() => setOpen(true)} />;
   }
 
   return (
@@ -223,14 +271,20 @@ function ChangePasswordCard() {
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="self-start rounded-md px-4 py-2 text-sm font-medium text-on-accent transition-colors disabled:opacity-60"
-          style={{ backgroundColor: 'var(--color-accent)' }}
-        >
-          {saving ? 'Saving…' : 'Update password'}
-        </button>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="confirm-password" className="field-label">Confirm new password</label>
+          <input id="confirm-password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={saving} aria-invalid={mismatch} className="field" />
+          {mismatch && <p role="alert" className="text-xs" style={{ color: 'var(--color-status-bad)' }}>Passwords don&apos;t match.</p>}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button type="submit" disabled={saving || !currentPassword || newPassword.length < 8 || confirm !== newPassword} className="rounded-md px-4 py-2 text-sm font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
+            {saving ? 'Saving…' : 'Update password'}
+          </button>
+          <button type="button" onClick={close} disabled={saving} className="rounded-md px-3 py-2 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
+            Cancel
+          </button>
+        </div>
       </form>
     </FormSection>
   );
