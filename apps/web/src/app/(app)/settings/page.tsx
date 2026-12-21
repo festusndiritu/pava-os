@@ -14,7 +14,7 @@ const labelStyle = { color: 'var(--color-ink-600)', letterSpacing: '0.06em' };
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+    <div className="rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
         {title}
       </h2>
@@ -56,7 +56,7 @@ export default function SettingsPage() {
 
   if (!hasPermission('SETTINGS')) {
     return (
-      <div className="p-6">
+      <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
         <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
           You don't have access to this page.
         </p>
@@ -134,7 +134,7 @@ export default function SettingsPage() {
 
   if (!settings) {
     return (
-      <div className="p-6">
+      <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
         <div className="h-40 animate-pulse rounded-lg" style={{ backgroundColor: 'var(--color-border)' }} />
       </div>
     );
@@ -143,7 +143,7 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+        <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
           Settings
         </h1>
         <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>

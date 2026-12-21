@@ -112,10 +112,7 @@ function useMinuteClock() {
   return now;
 }
 
-/**
- * Whether what is on screen is being kept current. Always a word as well as a colour, so it reads
- * without colour vision and to a screen reader (aria-live announces a change, not every update).
- */
+/** Silent while the figures are current. Speaks up only when they are stale or failed to load. */
 function LiveIndicator({
   status,
   fallback,
@@ -130,55 +127,22 @@ function LiveIndicator({
   refreshing: boolean;
   onReload: () => void;
 }) {
-  const live = status === 'live' && !fallback && !hasError;
-  const needsReload = fallback || hasError;
+  if (!fallback && !hasError) return null;
 
-  const label = hasError
-    ? "Couldn't load"
-    : fallback
-      ? 'Not live'
-      : status === 'live'
-        ? 'Live'
-        : status === 'connecting'
-          ? 'Connecting…'
-          : 'Reconnecting…';
-
-  const dot = hasError
-    ? 'var(--color-status-bad)'
-    : live
-      ? 'var(--color-status-ok)'
-      : 'var(--color-status-warn)';
-
-  // Quiet while all is well: a small outlined pill, like a status tag. It only becomes a button when
-  // there is something the user can do about it.
   return (
-    <div className="flex items-center gap-2 text-xs" style={{ color: hasError ? 'var(--color-status-bad)' : 'var(--color-ink-600)' }}>
-      <span
-        className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5"
-        style={{ borderColor: 'var(--color-border)' }}
-        role="status"
-        aria-live="polite"
-      >
-        <span
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${live ? '' : 'animate-pulse motion-reduce:animate-none'}`}
-          style={{ backgroundColor: dot }}
-        />
-        {label}
-      </span>
+    <div role="status" className="flex items-center gap-2 text-xs" style={{ color: hasError ? 'var(--color-status-bad)' : 'var(--color-ink-600)' }}>
+      <span>{hasError ? "Couldn't load" : 'Not live'}</span>
 
-      {needsReload && (
-        <button
-          type="button"
-          onClick={onReload}
-          disabled={refreshing}
-          className="flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-2.5 font-medium transition-colors disabled:opacity-60"
-          style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
-        >
-          <RefreshCw size={13} strokeWidth={2} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
-          {refreshing ? 'Loading…' : 'Reload'}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onReload}
+        disabled={refreshing}
+        className="flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-2.5 font-medium transition-colors disabled:opacity-60"
+        style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
+      >
+        <RefreshCw size={13} strokeWidth={2} className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} aria-hidden="true" />
+        {refreshing ? 'Loading…' : 'Reload'}
+      </button>
     </div>
   );
 }

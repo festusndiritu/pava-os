@@ -55,7 +55,7 @@ export function PrinterSetup() {
   const direct = mode !== 'browser';
 
   return (
-    <div className="mt-5 rounded-lg border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+    <div className="mt-5 rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
         Receipt printer (this device)
       </h2>

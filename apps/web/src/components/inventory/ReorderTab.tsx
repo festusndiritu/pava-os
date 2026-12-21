@@ -83,7 +83,7 @@ function ItemCard({ item, onSaved }: { item: ReorderItem; onSaved: () => void })
   const showSplit = item.kind === 'family' && item.brands.length > 0;
 
   return (
-    <li className="rounded-lg border p-3" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+    <li className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
@@ -212,7 +212,7 @@ export function ReorderTab() {
       <ul className="mt-3 flex flex-col gap-2">
         {plan.items.map((item) =>
           item.status === 'ok' ? (
-            <li key={`${item.kind}:${item.id}`} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+            <li key={`${item.kind}:${item.id}`} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
               <span style={{ color: 'var(--color-ink-900)' }}>{item.name}</span>
               <span className="data-num">
                 {fmtNumber(item.onHand)} {item.unit} · reorder at {fmtNumber(item.reorderPoint)}

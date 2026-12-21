@@ -275,7 +275,7 @@ export function FamiliesManager({
       )}
 
       <div
-        className="mt-4 overflow-hidden rounded-lg border"
+        className="mt-4 overflow-hidden rounded-xl border"
         style={{
           borderColor: 'var(--color-border)',
           backgroundColor: 'var(--color-surface)',

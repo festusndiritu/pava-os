@@ -25,12 +25,12 @@ export default function CatalogueSetupPage() {
   const active = TABS.find((t) => t.id === tab)!;
 
   return (
-    <div className="p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
       <Link href="/products" className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
         <ChevronLeft size={15} strokeWidth={2} />
         Products
       </Link>
-      <h1 className="mt-2 text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+      <h1 className="mt-2 page-title" style={{ color: 'var(--color-ink-900)' }}>
         Catalogue setup
       </h1>
       <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>

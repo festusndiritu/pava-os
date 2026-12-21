@@ -52,7 +52,7 @@ function SummaryCard({ label, value, hint, tone = 'default', onClick }: { label:
       )}
     </>
   );
-  const cls = 'rounded-lg border p-3 text-left';
+  const cls = 'rounded-xl border p-3 text-left';
   const style = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' };
   return onClick ? (
     <button type="button" onClick={onClick} className={`${cls} transition-colors hover:bg-[var(--color-bg)]`} style={style}>
@@ -210,10 +210,10 @@ export default function InventoryPage() {
   );
 
   return (
-    <div className="p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
             Inventory
           </h1>
           <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>

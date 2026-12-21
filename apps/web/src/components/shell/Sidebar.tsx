@@ -107,7 +107,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         )}
       </div>
 
-      <nav aria-label="Main" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <nav aria-label="Main" className="scroll-quiet min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {main.map((section, i) => (
           <Group key={section.label} label={section.label} items={section.items} isActive={isActive} rail={collapsed} first={i === 0} />
         ))}

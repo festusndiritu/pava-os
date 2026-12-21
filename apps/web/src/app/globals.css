@@ -350,3 +350,33 @@ body {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+/* Scrollbars: thin rounded thumb, no track, no arrow buttons. Chromium and Safari take the
+   pseudo-elements; the standard properties are kept to Firefox because Chromium would let
+   them override the pseudo-elements. */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-ink-400) 35%, transparent);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    min-height: 40px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--color-ink-400) 65%, transparent); border-width: 2px; }
+  /* Navigation: the thumb only shows while the pointer or keyboard focus is in it. */
+  .scroll-quiet::-webkit-scrollbar { width: 8px; }
+  .scroll-quiet:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb { background-color: transparent; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink-400) 40%, transparent) transparent; }
+  .scroll-quiet:not(:hover):not(:focus-within) { scrollbar-color: transparent transparent; }
+}
+
+/* Page headings, matching the dashboard greeting. */
+.page-title { font-size: 1.5rem; line-height: 2rem; font-weight: 400; letter-spacing: -0.025em; }
+@media (min-width: 640px) { .page-title { font-size: 1.75rem; line-height: 2.25rem; } }
+
+/* Chart tooltips: recharts defaults the value to black, unreadable in dark mode. */
+.recharts-tooltip-item, .recharts-tooltip-label { color: var(--color-ink-900) !important; }

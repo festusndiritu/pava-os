@@ -12,7 +12,7 @@ import { disablePush, enablePush, getPushStatus, type PushStatus } from '../../.
 
 function Card({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+    <div className="rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
         {title}
       </h2>
@@ -116,7 +116,7 @@ function NotificationsCard() {
   }
 
   return (
-    <div className="flex items-center justify-between rounded-lg border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+    <div className="flex items-center justify-between rounded-xl border p-6" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>
         Notifications
       </h2>
@@ -267,7 +267,7 @@ export default function ProfilePage() {
       <div className="flex items-center gap-3">
         <Avatar name={user.name} avatar={user.avatar} size={44} />
         <div>
-          <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
             My profile
           </h1>
           <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>

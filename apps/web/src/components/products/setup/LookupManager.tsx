@@ -135,7 +135,7 @@ export function LookupManager({
         </form>
       )}
 
-      <div className="mt-4 overflow-hidden rounded-lg border" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+      <div className="mt-4 overflow-hidden rounded-xl border" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
         {loadError ? (
           <div className="px-4 py-8 text-center">
             <p className="text-sm" style={{ color: 'var(--color-ink-900)' }}>

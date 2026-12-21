@@ -205,7 +205,7 @@ export function DataTable<T>({
   );
 
   return (
-    <div ref={rootRef} className="overflow-hidden rounded-lg border" style={border} aria-busy={loading || status === 'loading'}>
+    <div ref={rootRef} className="overflow-hidden rounded-xl border" style={{ ...border, backgroundColor: 'var(--color-surface)' }} aria-busy={loading || status === 'loading'}>
       {selection && selection.count > 0 && (
         <div role="region" aria-label="Bulk actions" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5" style={{ ...border, backgroundColor: 'var(--color-accent-soft)' }}>
           <span aria-live="polite" className="text-sm font-semibold data-num" style={{ color: 'var(--color-accent)' }}>
@@ -253,7 +253,7 @@ export function DataTable<T>({
         <table className="w-full text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b text-left" style={{ ...border, backgroundColor: 'var(--color-bg)' }}>
+            <tr className="border-b text-left text-xs" style={border}>
               {selectable && (
                 <th scope="col" className="w-12 px-2 py-1">
                   <Checkbox checked={allOnPage} indeterminate={someOnPage} label="Select all on this page" onClick={togglePage} />

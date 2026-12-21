@@ -170,10 +170,10 @@ export default function MarketingPage() {
   }
 
   return (
-    <div className="p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
             Marketing
           </h1>
           <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
@@ -242,7 +242,7 @@ export default function MarketingPage() {
             {loadingProducts ? (
               <div className="flex flex-col gap-2">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="animate-pulse rounded-lg border p-4" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+                  <div key={i} className="animate-pulse rounded-xl border p-4" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
                     <div className="mb-3 h-3.5 w-1/3 rounded" style={{ backgroundColor: 'var(--color-bg)' }} />
                     <div className="mb-2 h-3 w-full rounded" style={{ backgroundColor: 'var(--color-bg)' }} />
                     <div className="h-3 w-5/6 rounded" style={{ backgroundColor: 'var(--color-bg)' }} />
@@ -250,14 +250,14 @@ export default function MarketingPage() {
                 ))}
               </div>
             ) : grouped.length === 0 ? (
-              <p className="rounded-lg border px-4 py-8 text-center text-sm" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+              <p className="rounded-xl border px-4 py-8 text-center text-sm" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
                 {products.length === 0 ? 'No active products yet — add some in the catalogue first.' : `No products match \u201c${pickerSearch}\u201d.`}
               </p>
             ) : null}
             {grouped.map(([category, items]) => {
               const allOn = items.every((p) => selected.has(p.id));
               return (
-                <div key={category} className="rounded-lg border" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+                <div key={category} className="rounded-xl border" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
                   <div className="flex items-center justify-between border-b px-4 py-2.5" style={{ borderColor: 'var(--color-border)' }}>
                     <p className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>{category}</p>
                     <button type="button" onClick={() => toggleCategory(items)} className="text-xs font-medium" style={{ color: 'var(--color-accent)' }}>
@@ -310,7 +310,7 @@ export default function MarketingPage() {
             className="mb-4 w-full rounded-md border px-3 py-2 text-sm font-medium outline-none focus:border-[var(--color-accent)]"
             style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' }}
           />
-          <div className="sticky top-4 rounded-lg border p-5" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+          <div className="sticky top-4 rounded-xl border p-5" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold" style={{ color: 'var(--color-ink-900)' }}>Preview</h2>
               <div className="flex flex-wrap gap-2">
@@ -365,7 +365,7 @@ export default function MarketingPage() {
                 <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>Select products to start.</p>
               </div>
             ) : (
-              <div className="mx-auto max-w-sm overflow-hidden rounded-lg border" style={{ borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-card)' }}>
+              <div className="mx-auto max-w-sm overflow-hidden rounded-xl border" style={{ borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-card)' }}>
                 <canvas ref={canvasRef} className="block h-auto w-full" />
               </div>
             )}

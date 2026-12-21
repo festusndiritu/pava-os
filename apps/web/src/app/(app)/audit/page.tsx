@@ -105,7 +105,7 @@ export default function AuditPage() {
 
   if (!hasPermission('AUDIT')) {
     return (
-      <div className="p-6">
+      <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
         <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
           You don't have access to this page.
         </p>
@@ -186,10 +186,10 @@ export default function AuditPage() {
   );
 
   return (
-    <div className="p-6">
+    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
             Audit Trail
           </h1>
           <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>

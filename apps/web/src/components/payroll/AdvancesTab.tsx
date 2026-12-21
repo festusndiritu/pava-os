@@ -89,7 +89,7 @@ export function AdvancesTab() {
           [...Array(3)].map((_, i) => <div key={i} className="h-14 animate-pulse rounded-md" style={{ backgroundColor: 'var(--color-bg)' }} />)}
 
         {advances?.length === 0 && (
-          <div className="rounded-lg border px-4 py-12 text-center" style={{ borderColor: 'var(--color-border)' }}>
+          <div className="rounded-xl border px-4 py-12 text-center" style={{ borderColor: 'var(--color-border)' }}>
             <Wallet size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
             <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
               No advances yet

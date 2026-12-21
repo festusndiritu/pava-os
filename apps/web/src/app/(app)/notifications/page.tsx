@@ -77,7 +77,7 @@ export default function NotificationsPage() {
     <div className="mx-auto max-w-2xl p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight" style={{ color: 'var(--color-ink-900)' }}>
+          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
             Notifications
           </h1>
           <p className="mt-0.5 text-sm" style={muted}>
@@ -130,7 +130,7 @@ export default function NotificationsPage() {
         )}
 
         {items?.length === 0 && (
-          <div className="rounded-lg border px-6 py-12 text-center" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+          <div className="rounded-xl border px-6 py-12 text-center" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
             <Bell size={26} strokeWidth={1.5} className="mx-auto mb-2" style={muted} />
             <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
               {unreadOnly ? 'Nothing unread' : 'No notifications yet'}
@@ -146,7 +146,7 @@ export default function NotificationsPage() {
             key={n.id}
             type="button"
             onClick={() => open(n)}
-            className="flex w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors hover:bg-[var(--color-bg)]"
+            className="flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:bg-[var(--color-bg)]"
             style={{
               borderColor: n.readAt ? 'var(--color-border)' : 'var(--color-accent)',
               backgroundColor: n.readAt ? 'var(--color-surface)' : 'var(--color-accent-soft)',
