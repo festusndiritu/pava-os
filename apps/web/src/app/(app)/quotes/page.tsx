@@ -10,6 +10,7 @@ import { fmtNumber } from '../../../lib/format';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage } from '../../../components/ui/ListPage';
 import { toast } from '../../../components/ui/Toast';
 
 function fmtDate(iso: string) {
@@ -86,25 +87,19 @@ export default function QuotesPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Quotes
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Quotes not yet converted to invoices.
-          </p>
-        </div>
-        <button type="button" onClick={() => setFormOpen(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent" style={{ backgroundColor: 'var(--color-accent)' }}>
+    <ListPage
+      title="Quotes"
+      subtitle="Quotes not yet converted to invoices."
+      action={
+        <button type="button" onClick={() => setFormOpen(true)} className="flex min-h-10 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent" style={{ backgroundColor: 'var(--color-accent)' }}>
           <Plus size={15} strokeWidth={2} />
           New quote
         </button>
-      </div>
-
-      <div className="mt-5">
+      }
+    >
         <DataTable<SaleDocument>
           {...table.tableProps}
+          fill
           caption="Quotes"
           columns={columns}
           rowKey={(d) => d.id}
@@ -129,7 +124,6 @@ export default function QuotesPage() {
             </>
           }
         />
-      </div>
 
       <QuoteFormDrawer
         open={formOpen || !!editId}
@@ -157,6 +151,6 @@ export default function QuotesPage() {
           setEditId(id);
         }}
       />
-    </div>
+    </ListPage>
   );
 }

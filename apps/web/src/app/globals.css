@@ -351,6 +351,46 @@ body {
   outline-offset: 2px;
 }
 
+/* The one checkbox look. A soft rounded square that stays quiet until you reach for it:
+   the border follows the text colour at low strength, turns accent on hover, and fills
+   with a tick (or a dash for "some") once on. `.pava-check-quiet` is for table rows, where a
+   column of boxes on every line is noise: the box only shows while the row is hovered or
+   focused, once anything is selected, and always on touch screens (no hover there). */
+.pava-check {
+  pointer-events: none;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid color-mix(in srgb, var(--color-ink-400) 55%, transparent);
+  border-radius: 5px;
+  background-color: var(--color-surface);
+  color: var(--color-on-accent);
+  transition: opacity 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.pava-checkbox-input:hover + .pava-check {
+  border-color: var(--color-accent);
+}
+.pava-check[data-on='true'] {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+}
+.pava-check-quiet:not([data-on='true']) {
+  opacity: 0;
+}
+tr:hover .pava-check-quiet,
+tr:focus-within .pava-check-quiet,
+[data-selecting='true'] .pava-check-quiet {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .pava-check-quiet {
+    opacity: 1;
+  }
+}
+
 /* Scrollbars: thin rounded thumb, no track, no arrow buttons. Chromium and Safari take the
    pseudo-elements; the standard properties are kept to Firefox because Chromium would let
    them override the pseudo-elements. */

@@ -1,9 +1,10 @@
 'use client';
 
 import { lineLabel } from '../../lib/line-label';
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Plus, Truck, Warehouse, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, CircleCheck, History, Plus, Truck, Warehouse, X } from 'lucide-react';
 import { Modal } from '../ui/Modal';
+import { Drawer } from '../ui/Drawer';
 import { NumericInput } from '../ui/inputs';
 import { ProductPicker } from '../products/ProductPicker';
 import { FulfilmentDialog, type FulfilmentLine } from './FulfilmentDialog';
@@ -236,6 +237,8 @@ export function EditRequestDialog({ doc, onClose, onSent }: { doc: SaleDocument;
   );
 }
 
+const when = (iso: string) => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+
 const STATUS_STYLE = {
   PENDING: { label: 'Waiting for approval', fg: 'var(--color-status-warn)' },
   APPROVED: { label: 'Approved', fg: 'var(--color-status-ok)' },
@@ -314,6 +317,10 @@ export function EditRequestCard({
       </div>
       <p className="mt-1 text-sm" style={muted}>
         “{request.reason}”{showDocument && request.requestedBy ? ` — ${request.requestedBy.name}` : ''}
+      </p>
+      <p className="mt-0.5 text-xs" style={muted}>
+        Asked {when(request.createdAt)}
+        {request.decidedAt ? ` · decided ${when(request.decidedAt)}${request.decidedBy ? ` by ${request.decidedBy.name}` : ''}` : ''}
       </p>
 
       <div className="mt-2 grid grid-cols-2 gap-3 text-xs" style={muted}>
@@ -424,39 +431,106 @@ export function EditRequestCard({
   );
 }
 
-export function EditRequestsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [requests, setRequests] = useState<EditRequest[] | null>(null);
+type Tab = 'waiting' | 'decided';
 
-  function load() {
+/** The admin's queue: what is waiting for a decision, and (second tab) what was decided before. */
+export function EditRequestsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const [tab, setTab] = useState<Tab>('waiting');
+  const [waiting, setWaiting] = useState<EditRequest[] | null>(null);
+  const [decided, setDecided] = useState<EditRequest[] | null>(null);
+  const [failed, setFailed] = useState<Tab | null>(null);
+
+  // A failed load is an error, never "nothing is waiting": an empty queue and an unreachable server must not look the same.
+  const loadWaiting = useCallback(() => {
+    setFailed((f) => (f === 'waiting' ? null : f));
+    documentsApi.listEditRequests('PENDING').then(setWaiting).catch(() => setFailed('waiting'));
+  }, []);
+  const loadDecided = useCallback(() => {
+    setFailed((f) => (f === 'decided' ? null : f));
     documentsApi
-      .listEditRequests('PENDING')
-      .then(setRequests)
-      .catch(() => setRequests([]));
-  }
-  useEffect(load, []);
+      .listEditRequests()
+      .then((all) => setDecided(all.filter((r) => r.status !== 'PENDING')))
+      .catch(() => setFailed('decided'));
+  }, []);
+
+  useEffect(loadWaiting, [loadWaiting]);
+  // The decided list is only fetched once it is looked at.
+  useEffect(() => {
+    if (tab === 'decided') loadDecided();
+  }, [tab, loadDecided]);
+
+  const list = tab === 'waiting' ? waiting : decided;
+  const retry = tab === 'waiting' ? loadWaiting : loadDecided;
+  const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'waiting', label: 'Waiting', count: waiting?.length },
+    { id: 'decided', label: 'Decided' },
+  ];
 
   return (
-    <Modal onClose={onClose} label="Edits waiting for approval" className="p-5 sm:max-w-xl">
-      <h2 className="text-base font-semibold" style={{ color: 'var(--color-ink-900)' }}>
-        Edits waiting for approval
-      </h2>
-      <div className="mt-3 flex max-h-[65vh] flex-col gap-3 overflow-y-auto">
-        {requests === null && <p className="text-sm" style={muted}>Loading…</p>}
-        {requests?.length === 0 && <p className="text-sm" style={muted}>Nothing is waiting.</p>}
-        {requests?.map((r) => (
-          <EditRequestCard
-            key={r.id}
-            request={r}
-            isAdmin
-            paid={r.document?.status === 'PAID'}
-            showDocument
-            onDecided={() => {
-              load();
-              onChanged();
-            }}
-          />
-        ))}
+    <Drawer open onClose={onClose} title="Edit requests" subtitle="Changes to invoices and receipts that are already issued, for an admin to approve." wide>
+      <div role="tablist" aria-label="Edit requests" className="-mt-1 mb-4 flex gap-1 border-b" style={{ borderColor: 'var(--color-border)' }}>
+        {tabs.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t.id)}
+              className="-mb-px flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm font-medium"
+              style={{ borderColor: on ? 'var(--color-accent)' : 'transparent', color: on ? 'var(--color-ink-900)' : 'var(--color-ink-600)' }}
+            >
+              {t.label}
+              {!!t.count && (
+                <span className="data-num rounded-full px-1.5 text-xs" style={{ backgroundColor: 'var(--color-status-warnSoft)', color: 'var(--color-status-warn)' }}>
+                  {t.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
-    </Modal>
+
+      <div role="tabpanel" className="flex flex-col gap-3">
+        {failed === tab && (
+          <div role="alert" className="flex flex-col items-center gap-2 py-10 text-center">
+            <p className="text-sm font-medium" style={{ color: 'var(--color-status-bad)' }}>
+              Could not load the requests. Check your connection and try again.
+            </p>
+            <button type="button" onClick={retry} className="min-h-10 pointer-coarse:min-h-11 rounded-md border px-3 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+              Try again
+            </button>
+          </div>
+        )}
+        {failed !== tab && list === null && <p className="py-10 text-center text-sm" style={muted}>Loading…</p>}
+        {failed !== tab && list?.length === 0 && (
+          <div className="flex flex-col items-center gap-1.5 px-6 py-12 text-center">
+            {tab === 'waiting' ? <CircleCheck size={28} strokeWidth={1.5} style={{ color: 'var(--color-status-ok)' }} /> : <History size={28} strokeWidth={1.5} style={muted} />}
+            <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
+              {tab === 'waiting' ? 'All caught up' : 'Nothing decided yet'}
+            </p>
+            <p className="max-w-xs text-sm" style={muted}>
+              {tab === 'waiting' ? 'When someone asks to change an invoice or receipt that has been issued, the request lands here for you to approve or reject.' : 'Approved and rejected requests are kept here.'}
+            </p>
+          </div>
+        )}
+        {failed !== tab &&
+          list?.map((r) => (
+            <EditRequestCard
+              key={r.id}
+              request={r}
+              isAdmin
+              paid={r.document?.status === 'PAID'}
+              showDocument
+              onDecided={() => {
+                loadWaiting();
+                if (decided) loadDecided();
+                onChanged();
+              }}
+            />
+          ))}
+      </div>
+    </Drawer>
   );
 }

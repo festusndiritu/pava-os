@@ -14,6 +14,7 @@ import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { useLiveChange } from '../../../lib/live';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage } from '../../../components/ui/ListPage';
 import { toast } from '../../../components/ui/Toast';
 
 function fmtDate(iso: string) {
@@ -131,17 +132,11 @@ export default function InvoicesPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Invoices
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Invoices and paid sales.
-          </p>
-        </div>
-        {isAdmin && (
+    <ListPage
+      title="Invoices"
+      subtitle="Invoices and paid sales."
+      action={
+        isAdmin && (
           <button
             type="button"
             onClick={() => setQueueOpen(true)}
@@ -151,12 +146,12 @@ export default function InvoicesPage() {
             <FilePenLine size={14} strokeWidth={2} />
             Edit requests{pendingEdits > 0 ? ` (${pendingEdits})` : ''}
           </button>
-        )}
-      </div>
-
-      <div className="mt-5">
+        )
+      }
+    >
         <DataTable<SaleDocument>
           {...table.tableProps}
+          fill
           caption="Invoices"
           columns={columns}
           rowKey={(d) => d.id}
@@ -194,7 +189,6 @@ export default function InvoicesPage() {
             </>
           }
         />
-      </div>
 
       <DocumentDetailDrawer
         documentId={detailId}
@@ -224,6 +218,6 @@ export default function InvoicesPage() {
           }}
         />
       )}
-    </div>
+    </ListPage>
   );
 }

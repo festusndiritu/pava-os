@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ChevronsUpDown, Minus } from 'lucide-react';
 import type { PaginationState, RowSelection, SortDir, SortState } from '../../lib/use-data-table';
 import { fmtNumber } from '../../lib/format';
 import { TablePagination } from './TablePagination';
@@ -22,6 +22,8 @@ export interface Column<T> {
 
 const HIDE_BELOW = { lg: 'hidden lg:table-cell', xl: 'hidden xl:table-cell' } as const;
 const border = { borderColor: 'var(--color-border)' };
+// Column headings carry their own background and bottom line (a border on a sticky cell would scroll away with the rows).
+const HEAD_STYLE = { backgroundColor: 'var(--color-surface)', boxShadow: 'inset 0 -1px 0 var(--color-border)' } as const;
 
 export interface DataTableProps<T> {
   columns: Column<T>[];
@@ -51,6 +53,11 @@ export interface DataTableProps<T> {
   /** What to show when there are no rows (and no error). */
   empty: ReactNode;
   skeletonRows?: number;
+  /**
+   * Fill the height the parent gives (use inside `ListPage`): the rows scroll inside the table, the
+   * column headings stay at its top and the pagination at its bottom. Phones are unaffected.
+   */
+  fill?: boolean;
 }
 
 function SortButton<T>({ column, sort, onSortChange }: { column: Column<T>; sort?: SortState | null; onSortChange: (next: SortState) => void }) {
@@ -72,15 +79,21 @@ function SortButton<T>({ column, sort, onSortChange }: { column: Column<T>; sort
   );
 }
 
-function Checkbox({ checked, indeterminate, label, onClick }: { checked: boolean; indeterminate?: boolean; label: string; onClick: (e: MouseEvent<HTMLInputElement>) => void }) {
+/** `quiet` boxes (the ones on rows) only appear on hover, focus, once something is selected, and on touch screens; see `.pava-check-quiet`. */
+function Checkbox({ checked, indeterminate, label, onClick, quiet }: { checked: boolean; indeterminate?: boolean; label: string; onClick: (e: MouseEvent<HTMLInputElement>) => void; quiet?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
+  const some = !!indeterminate && !checked;
   useEffect(() => {
-    if (ref.current) ref.current.indeterminate = !!indeterminate && !checked;
-  }, [indeterminate, checked]);
+    if (ref.current) ref.current.indeterminate = some;
+  }, [some]);
   return (
-    <label className="flex h-11 w-11 cursor-pointer items-center justify-center md:h-9 md:w-9">
+    // The whole 36px (44px on touch) cell is the target; the input covers it and the box is drawn in the middle.
+    <label className="relative flex h-11 w-11 cursor-pointer items-center justify-center md:h-9 md:w-9">
       {/* The click handler does the work (it can see shiftKey); onChange only keeps React's controlled input quiet. */}
-      <input ref={ref} type="checkbox" checked={checked} onChange={() => {}} onClick={onClick} aria-label={label} className="h-4 w-4 cursor-pointer accent-[var(--color-accent)]" />
+      <input ref={ref} type="checkbox" checked={checked} onChange={() => {}} onClick={onClick} aria-label={label} className="pava-checkbox-input" />
+      <span aria-hidden data-on={checked || some} className={`pava-check ${quiet ? 'pava-check-quiet' : ''}`}>
+        {checked ? <Check size={12} strokeWidth={3} /> : some ? <Minus size={12} strokeWidth={3} /> : null}
+      </span>
     </label>
   );
 }
@@ -106,12 +119,15 @@ export function DataTable<T>({
   onRetry,
   empty,
   skeletonRows = 5,
+  fill,
 }: DataTableProps<T>) {
+  const HEAD = fill ? 'md:sticky md:top-0 md:z-10' : '';
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
   const [selectError, setSelectError] = useState<string | null>(null);
   const lastIndex = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const firstPage = useRef(true);
 
   useEffect(() => {
@@ -120,6 +136,7 @@ export function DataTable<T>({
     // Moving to another page of a long table: bring its top back into view (not on first render,
     // and not if the top is already visible).
     if (firstPage.current) firstPage.current = false;
+    else if (fill && scrollRef.current) scrollRef.current.scrollTo({ top: 0 });
     else if (rootRef.current && rootRef.current.getBoundingClientRect().top < 0) rootRef.current.scrollIntoView({ block: 'start' });
   }, [pagination?.page, pagination?.pageSize]);
 
@@ -205,9 +222,13 @@ export function DataTable<T>({
   );
 
   return (
-    <div ref={rootRef} className="overflow-hidden rounded-xl border" style={{ ...border, backgroundColor: 'var(--color-surface)' }} aria-busy={loading || status === 'loading'}>
+    <div ref={rootRef} className={`overflow-hidden rounded-xl border ${fill ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : ''}`} style={{ ...border, backgroundColor: 'var(--color-surface)' }} aria-busy={loading || status === 'loading'}>
       {selection && selection.count > 0 && (
-        <div role="region" aria-label="Bulk actions" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5" style={{ ...border, backgroundColor: 'var(--color-accent-soft)' }}>
+        <div
+          role="region"
+          aria-label="Bulk actions"
+          // In a filled table the bar sits under the rows (above the pagination). At the top it would push every row down the moment the first one is ticked, and the next click would land on the wrong row.
+          className={`flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 ${fill ? 'border-b md:order-1 md:border-b-0 md:border-t' : 'border-b'}`} style={{ ...border, backgroundColor: 'var(--color-accent-soft)' }}>
           <span aria-live="polite" className="text-sm font-semibold data-num" style={{ color: 'var(--color-accent)' }}>
             {fmtNumber(selection.count)} selected
           </span>
@@ -239,7 +260,7 @@ export function DataTable<T>({
       )}
 
       {error && hasRows && (
-        <div role="alert" className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm" style={{ ...border, backgroundColor: 'var(--color-status-badSoft)', color: 'var(--color-status-bad)' }}>
+        <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 text-sm" style={{ ...border, backgroundColor: 'var(--color-status-badSoft)', color: 'var(--color-status-bad)' }}>
           <span>{error}</span>
           {onRetry && (
             <button type="button" onClick={onRetry} className="shrink-0 font-medium underline">
@@ -249,18 +270,18 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="hidden overflow-x-auto md:block">
+      <div ref={scrollRef} className={`hidden md:block ${fill ? 'md:min-h-0 md:flex-1 md:overflow-auto' : 'overflow-x-auto'}`} data-selecting={!!selection && selection.count > 0}>
         <table className="w-full text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="border-b text-left text-xs" style={border}>
+            <tr className="text-left text-xs">
               {selectable && (
-                <th scope="col" className="w-12 px-2 py-1">
+                <th scope="col" className={`w-12 px-2 py-1 ${HEAD}`} style={HEAD_STYLE}>
                   <Checkbox checked={allOnPage} indeterminate={someOnPage} label="Select all on this page" onClick={togglePage} />
                 </th>
               )}
               {detail && (
-                <th scope="col" className="w-10 px-1">
+                <th scope="col" className={`w-10 px-1 ${HEAD}`} style={HEAD_STYLE}>
                   <span className="sr-only">Details</span>
                 </th>
               )}
@@ -269,14 +290,14 @@ export function DataTable<T>({
                   key={c.id}
                   scope="col"
                   aria-sort={c.sortable ? (sort?.id === c.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
-                  className={`px-4 py-2.5 font-medium ${c.align === 'right' ? 'text-right' : ''} ${c.hideBelow ? HIDE_BELOW[c.hideBelow] : ''}`}
-                  style={{ color: 'var(--color-ink-600)' }}
+                  className={`px-4 py-2.5 font-medium ${HEAD} ${c.align === 'right' ? 'text-right' : ''} ${c.hideBelow ? HIDE_BELOW[c.hideBelow] : ''}`}
+                  style={{ ...HEAD_STYLE, color: 'var(--color-ink-600)' }}
                 >
                   {c.sortable && onSortChange ? <SortButton column={c} sort={sort} onSortChange={onSortChange} /> : c.header}
                 </th>
               ))}
               {actions && (
-                <th scope="col" className="w-14 px-2 py-2.5">
+                <th scope="col" className={`w-14 px-2 py-2.5 ${HEAD}`} style={HEAD_STYLE}>
                   <span className="sr-only">Actions</span>
                 </th>
               )}
@@ -319,7 +340,7 @@ export function DataTable<T>({
                     >
                       {selectable && (
                         <td className="w-12 px-2 py-1" onClick={(e) => e.stopPropagation()}>
-                          <Checkbox checked={selected} label={`Select ${rowLabel ? rowLabel(row) : 'row'}`} onClick={(e) => onCheck(e, index, row)} />
+                          <Checkbox quiet checked={selected} label={`Select ${rowLabel ? rowLabel(row) : 'row'}`} onClick={(e) => onCheck(e, index, row)} />
                         </td>
                       )}
                       {detail && (
@@ -435,7 +456,11 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {pagination && status !== 'loading' && <TablePagination {...pagination} />}
+      {pagination && status !== 'loading' && (
+        <div className={`shrink-0 ${fill ? 'md:order-2' : ''}`}>
+          <TablePagination {...pagination} />
+        </div>
+      )}
     </div>
   );
 }
