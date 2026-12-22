@@ -83,7 +83,7 @@ function ItemCard({ item, onSaved }: { item: ReorderItem; onSaved: () => void })
   const showSplit = item.kind === 'family' && item.brands.length > 0;
 
   return (
-    <li className="rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
+    <li className="shrink-0 rounded-xl border p-3" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
@@ -179,7 +179,7 @@ export function ReorderTab() {
 
   if (error) {
     return (
-      <p className="text-sm" style={{ color: 'var(--color-status-bad)' }}>
+      <p className="mt-4 text-sm" style={{ color: 'var(--color-status-bad)' }}>
         Couldn’t work out what to reorder.{' '}
         <button type="button" onClick={load} className="underline">
           Try again
@@ -187,11 +187,11 @@ export function ReorderTab() {
       </p>
     );
   }
-  if (!plan) return <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>Working it out…</p>;
+  if (!plan) return <p className="mt-4 text-sm" style={{ color: 'var(--color-ink-600)' }}>Working it out…</p>;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <>
+      <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
           {needing.length === 0 ? 'Nothing needs reordering right now.' : `${needing.length} ${needing.length === 1 ? 'item' : 'items'} to reorder`} · worked out from the last 90 days of sales, restock ~{plan.settings.leadTimeDays} days, orders cover {plan.settings.coverDays} days
         </p>
@@ -209,10 +209,10 @@ export function ReorderTab() {
         </div>
       </div>
 
-      <ul className="mt-3 flex flex-col gap-2">
+      <ul className="mt-3 flex flex-col gap-2 md:min-h-72 md:flex-1 md:overflow-y-auto">
         {plan.items.map((item) =>
           item.status === 'ok' ? (
-            <li key={`${item.kind}:${item.id}`} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
+            <li key={`${item.kind}:${item.id}`} className="flex shrink-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-600)' }}>
               <span style={{ color: 'var(--color-ink-900)' }}>{item.name}</span>
               <span className="data-num">
                 {fmtNumber(item.onHand)} {item.unit} · reorder at {fmtNumber(item.reorderPoint)}
@@ -223,6 +223,6 @@ export function ReorderTab() {
           ),
         )}
       </ul>
-    </div>
+    </>
   );
 }

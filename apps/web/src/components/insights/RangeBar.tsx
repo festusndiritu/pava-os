@@ -2,16 +2,17 @@
 
 import { useMemo, useState } from 'react';
 import { CalendarRange } from 'lucide-react';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import type { DateRange } from '../../lib/analytics-api';
 
 export type PresetKey = 'today' | '7d' | '30d' | 'month' | 'custom';
 
-const PRESETS: { key: PresetKey; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: '7 days' },
-  { key: '30d', label: '30 days' },
-  { key: 'month', label: 'This month' },
-  { key: 'custom', label: 'Custom' },
+const PRESETS: { value: PresetKey; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'custom', label: 'Custom' },
 ];
 
 /** Local calendar day as YYYY-MM-DD. */
@@ -75,26 +76,7 @@ export function RangeBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap gap-1.5">
-        {PRESETS.map((p) => {
-          const active = preset === p.key;
-          return (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => onPreset(p.key)}
-              className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
-              style={{
-                borderColor: active ? 'var(--color-accent)' : 'var(--color-border)',
-                color: active ? 'var(--color-accent)' : 'var(--color-ink-600)',
-                backgroundColor: active ? 'var(--color-accent-soft)' : 'var(--color-surface)',
-              }}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl label="Period" value={preset} onChange={onPreset} options={PRESETS} />
 
       {preset === 'custom' ? (
         <div className="flex items-center gap-1.5">

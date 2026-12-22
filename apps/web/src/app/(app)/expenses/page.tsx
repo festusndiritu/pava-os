@@ -11,6 +11,7 @@ import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
+import { HeaderActions } from '../../../components/ui/HeaderActions';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import { toast } from '../../../components/ui/Toast';
@@ -147,12 +148,11 @@ export default function ExpensesPage() {
       title="Expenses"
       subtitle="Rent, utilities, repairs, and other operating costs."
       action={
-        <>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => exportRows(table.sortedRows ?? [], 'expenses')} disabled={!matches || matches.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
-            <Download size={15} strokeWidth={2} />
-            Export CSV
-          </button>
+        <HeaderActions
+          secondary={[
+            { label: 'Export CSV', icon: Download, disabled: !matches || matches.length === 0, onClick: () => exportRows(table.sortedRows ?? [], 'expenses') },
+          ]}
+        >
           <button
             type="button"
             onClick={() => {
@@ -165,8 +165,7 @@ export default function ExpensesPage() {
             <Plus size={15} strokeWidth={2} />
             Add expense
           </button>
-        </div>
-        </>
+        </HeaderActions>
       }
     >
       <ListToolbar view={<SegmentedControl label="Expense status" value={status} onChange={setStatus} options={STATUS_VIEWS} />}>

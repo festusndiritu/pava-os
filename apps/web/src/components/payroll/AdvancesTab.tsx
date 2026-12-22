@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { hrApi, type Employee } from '../../lib/hr-api';
 import { payrollApi, type Advance } from '../../lib/payroll-api';
 import type { AdvanceStatus } from '../../lib/hr-api';
+import { useClientTable } from '../../lib/use-data-table';
+import { DataTable, type Column } from '../ui/DataTable';
+import { ListTableSlot } from '../ui/ListPage';
 import { Drawer } from '../ui/Drawer';
 import { ApiError } from '../../lib/api';
 import { NumericInput, Select, toNumber } from '../ui/inputs';
@@ -15,12 +18,12 @@ function fmtDate(iso: string) {
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 }
 
-const STATUS_TABS: { key: AdvanceStatus | ''; label: string }[] = [
-  { key: '', label: 'All' },
-  { key: 'PENDING', label: 'Pending' },
-  { key: 'APPROVED', label: 'Approved' },
-  { key: 'REJECTED', label: 'Rejected' },
-  { key: 'SETTLED', label: 'Settled' },
+export const ADVANCE_VIEWS: { value: AdvanceStatus | ''; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'SETTLED', label: 'Settled' },
 ];
 
 const STATUS_STYLE: Record<AdvanceStatus, { label: string; fg: string; bg: string }> = {
@@ -32,14 +35,19 @@ const STATUS_STYLE: Record<AdvanceStatus, { label: string; fg: string; bg: strin
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
-export function AdvancesTab() {
+export function AdvancesTab({ status, formOpen, onCloseForm }: { status: AdvanceStatus | ''; formOpen: boolean; onCloseForm: () => void }) {
   const [advances, setAdvances] = useState<Advance[] | null>(null);
-  const [status, setStatus] = useState<AdvanceStatus | ''>('');
-  const [formOpen, setFormOpen] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function load() {
-    setAdvances(await payrollApi.listAdvances(status ? { status } : undefined));
+    setLoadError(null);
+    try {
+      setAdvances(await payrollApi.listAdvances(status ? { status } : undefined));
+    } catch (err) {
+      setLoadError(err instanceof ApiError ? err.message : 'Could not load advances. Check your connection and try again.');
+      setAdvances((prev) => prev ?? []);
+    }
   }
 
   useEffect(() => {
@@ -52,84 +60,90 @@ export function AdvancesTab() {
     try {
       await payrollApi.decideAdvance(id, decision);
       await load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Couldn't update advance");
     } finally {
       setBusyId(null);
     }
   }
 
-  return (
-    <div>
-      <div className="flex items-center justify-between">
-        <div className="flex gap-1 rounded-md border p-0.5" style={{ borderColor: 'var(--color-border)' }}>
-          {STATUS_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setStatus(t.key)}
-              className="rounded px-2.5 py-1.5 text-xs font-medium transition-colors"
-              style={{ backgroundColor: status === t.key ? 'var(--color-accent-soft)' : 'transparent', color: status === t.key ? 'var(--color-accent)' : 'var(--color-ink-600)' }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => setFormOpen(true)}
-          className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium text-on-accent"
-          style={{ backgroundColor: 'var(--color-accent)' }}
-        >
-          <Plus size={15} strokeWidth={2} />
-          Request advance
-        </button>
-      </div>
+  const table = useClientTable<Advance>({
+    rows: advances,
+    sortValues: {
+      date: (a) => a.createdAt,
+      employee: (a) => a.employee.displayName,
+      amount: (a) => a.amount,
+      status: (a) => a.status,
+    },
+    defaultSort: { id: 'date', dir: 'desc' },
+    deps: [status],
+    error: loadError,
+    onRetry: load,
+  });
 
-      <div className="mt-4 flex flex-col gap-2">
-        {advances === null &&
-          [...Array(3)].map((_, i) => <div key={i} className="h-14 animate-pulse rounded-md" style={{ backgroundColor: 'var(--color-bg)' }} />)}
+  const pill = (a: Advance) => (
+    <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: STATUS_STYLE[a.status].bg, color: STATUS_STYLE[a.status].fg }}>
+      {STATUS_STYLE[a.status].label}
+    </span>
+  );
 
-        {advances?.length === 0 && (
-          <div className="rounded-xl border px-4 py-12 text-center" style={{ borderColor: 'var(--color-border)' }}>
-            <Wallet size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
-            <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-              No advances yet
-            </p>
-          </div>
-        )}
-
-        {advances?.map((a) => (
-          <div key={a.id} className="flex items-center justify-between rounded-md border px-4 py-3" style={{ borderColor: 'var(--color-border)' }}>
-            <div>
-              <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-                {a.employee.displayName} · {money(a.amount)}
-              </p>
-              <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>
-                {fmtDate(a.createdAt)} · {a.createdBy.name}
-                {a.reason ? ` · ${a.reason}` : ''}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {a.status === 'PENDING' ? (
-                <>
-                  <button type="button" disabled={busyId === a.id} onClick={() => decide(a.id, 'REJECTED')} className="rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
-                    Reject
-                  </button>
-                  <button type="button" disabled={busyId === a.id} onClick={() => decide(a.id, 'APPROVED')} className="rounded-md px-2.5 py-1 text-xs font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
-                    Approve
-                  </button>
-                </>
-              ) : (
-                <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ backgroundColor: STATUS_STYLE[a.status].bg, color: STATUS_STYLE[a.status].fg }}>
-                  {STATUS_STYLE[a.status].label}
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <AdvanceFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} />
+  const decisions = (a: Advance) => (
+    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      <button type="button" disabled={busyId === a.id} onClick={() => decide(a.id, 'REJECTED')} className="min-h-8 pointer-coarse:min-h-11 rounded-md border px-2.5 text-xs font-medium disabled:opacity-60" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
+        Reject
+      </button>
+      <button type="button" disabled={busyId === a.id} onClick={() => decide(a.id, 'APPROVED')} className="min-h-8 pointer-coarse:min-h-11 rounded-md px-2.5 text-xs font-medium text-on-accent disabled:opacity-60" style={{ backgroundColor: 'var(--color-accent)' }}>
+        Approve
+      </button>
     </div>
+  );
+
+  const muted = { color: 'var(--color-ink-600)' };
+  const columns: Column<Advance>[] = [
+    { id: 'date', header: 'Date', sortable: true, defaultDir: 'desc', className: 'whitespace-nowrap', cell: (a) => <span style={muted}>{fmtDate(a.createdAt)}</span> },
+    { id: 'employee', header: 'Employee', sortable: true, cell: (a) => <span className="font-medium" style={{ color: 'var(--color-ink-900)' }}>{a.employee.displayName}</span> },
+    { id: 'reason', header: 'Reason', hideBelow: 'lg', className: 'max-w-[260px] truncate', cell: (a) => <span style={muted}>{a.reason ?? '—'}</span> },
+    { id: 'by', header: 'Requested by', hideBelow: 'lg', cell: (a) => <span style={muted}>{a.createdBy.name}</span> },
+    { id: 'amount', header: 'Amount', sortable: true, defaultDir: 'desc', align: 'right', className: 'whitespace-nowrap', cell: (a) => <span className="font-medium data-num" style={{ color: 'var(--color-ink-900)' }}>{money(a.amount)}</span> },
+    { id: 'status', header: 'Status', sortable: true, className: 'whitespace-nowrap', cell: (a) => (a.status === 'PENDING' ? decisions(a) : pill(a)) },
+  ];
+
+  const renderCard = (a: Advance) => (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-medium" style={{ color: 'var(--color-ink-900)' }}>{a.employee.displayName}</p>
+        <span className="font-semibold data-num" style={{ color: 'var(--color-ink-900)' }}>{money(a.amount)}</span>
+      </div>
+      <p className="text-xs" style={muted}>{[fmtDate(a.createdAt), a.createdBy.name, a.reason].filter(Boolean).join(' · ')}</p>
+      <div>{a.status === 'PENDING' ? decisions(a) : pill(a)}</div>
+    </div>
+  );
+
+  return (
+    <>
+      <ListTableSlot>
+        <DataTable<Advance>
+          fill
+          {...table.tableProps}
+          viewKey={status}
+          caption="Advances"
+          columns={columns}
+          rowKey={(a) => a.id}
+          rowLabel={(a) => `${a.employee.displayName} ${money(a.amount)}`}
+          renderCard={renderCard}
+          empty={
+            <>
+              <Wallet size={28} strokeWidth={1.5} className="mx-auto mb-2" style={muted} />
+              <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
+                {status ? `No ${STATUS_STYLE[status].label.toLowerCase()} advances` : 'No advances yet'}
+              </p>
+            </>
+          }
+        />
+      </ListTableSlot>
+
+      <AdvanceFormDrawer open={formOpen} onClose={onCloseForm} onSaved={load} />
+    </>
   );
 }
 

@@ -11,6 +11,8 @@ import { money, plural } from '../../../components/dashboard/dashboard-derive';
 import { downloadCsv } from '../../../lib/csv';
 import { useClientTable } from '../../../lib/use-data-table';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 
 type Tab = 'sales' | 'returns';
 
@@ -232,42 +234,43 @@ export default function ReportsPage() {
   const rowCount = tab === 'sales' ? docs?.length ?? 0 : returns?.length ?? 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 p-4 sm:p-6">
-      <div>
-        <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-          Reports
-        </h1>
-        <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          All documents in a period
-        </p>
+    <ListPage
+      title="Reports"
+      subtitle="All documents in a period"
+      action={
+        <button
+          type="button"
+          onClick={exportCurrentTab}
+          disabled={rowCount === 0}
+          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50"
+          style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
+        >
+          <Download size={15} strokeWidth={2} />
+          Export CSV
+        </button>
+      }
+    >
+      <div className="mt-5 shrink-0">
+        <RangeBar
+          range={range}
+          preset={preset}
+          onPreset={setPreset}
+          onBound={setBound}
+          trailing={
+            <div className="w-full sm:ml-auto sm:w-auto">
+              <SegmentedControl label="Report" value={tab} onChange={setTab} options={[{ value: 'sales', label: 'Sales register' }, { value: 'returns', label: 'Returns' }]} />
+            </div>
+          }
+        />
       </div>
 
-      <RangeBar
-        range={range}
-        preset={preset}
-        onPreset={setPreset}
-        onBound={setBound}
-        trailing={
-          <button
-            type="button"
-            onClick={exportCurrentTab}
-            disabled={rowCount === 0}
-            className="ml-auto flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
-            style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' }}
-          >
-            <Download size={14} strokeWidth={2} />
-            Export CSV
-          </button>
-        }
-      />
-
       {error && (
-        <div className="rounded-md px-3 py-2 text-sm" style={{ backgroundColor: 'var(--color-status-badSoft)', color: 'var(--color-status-bad)' }}>
+        <div className="mt-4 rounded-md px-3 py-2 text-sm" style={{ backgroundColor: 'var(--color-status-badSoft)', color: 'var(--color-status-bad)' }}>
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-4 grid shrink-0 grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Settled sales" value={money(settledTotal)} sub={`${settled.length} ${plural(settled.length, 'document')}`} icon={FileBarChart} />
         <StatCard
           label="Still unpaid"
@@ -286,29 +289,11 @@ export default function ReportsPage() {
         <StatCard label="Net of returns" value={money(settledTotal - returnsTotal)} sub="Settled sales less credits" icon={FileBarChart} tone="ok" />
       </div>
 
-      <div className="flex gap-1.5" role="group" aria-label="Report">
-        {(['sales', 'returns'] as Tab[]).map((key) => {
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setTab(key)}
-              className="min-h-9 pointer-coarse:min-h-11 rounded-md border px-3 text-xs font-medium"
-              style={{
-                borderColor: active ? 'var(--color-accent)' : 'var(--color-border)',
-                color: active ? 'var(--color-accent)' : 'var(--color-ink-600)',
-              }}
-            >
-              {key === 'sales' ? 'Sales register' : 'Returns'}
-            </button>
-          );
-        })}
-      </div>
-
+      <ListTableSlot>
       {tab === 'sales' ? (
         <DataTable<SaleDocument>
+          fill
+          viewKey={tab}
           {...salesTable.tableProps}
           rows={error ? [] : salesTable.rows}
           caption="Sales register"
@@ -320,6 +305,8 @@ export default function ReportsPage() {
         />
       ) : (
         <DataTable<ReturnRow>
+          fill
+          viewKey={tab}
           {...returnsTable.tableProps}
           rows={error ? [] : returnsTable.rows}
           caption="Returns"
@@ -330,6 +317,7 @@ export default function ReportsPage() {
           empty={<p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>Nothing was recorded in this period.</p>}
         />
       )}
-    </div>
+      </ListTableSlot>
+    </ListPage>
   );
 }

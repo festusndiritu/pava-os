@@ -5,7 +5,11 @@ import { Plus, Wallet2 } from 'lucide-react';
 import { payrollApi, type PayrollRun, type PayrollStatus } from '../../../lib/payroll-api';
 import { PayrollRunFormDrawer } from '../../../components/payroll/PayrollRunFormDrawer';
 import { PayrollRunDetailDrawer } from '../../../components/payroll/PayrollRunDetailDrawer';
-import { AdvancesTab } from '../../../components/payroll/AdvancesTab';
+import { ADVANCE_VIEWS, AdvancesTab } from '../../../components/payroll/AdvancesTab';
+import type { AdvanceStatus } from '../../../lib/hr-api';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
+import { ListToolbar } from '../../../components/ui/ListToolbar';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { money } from '../../../lib/format';
 import { ApiError } from '../../../lib/api';
 import { useClientTable } from '../../../lib/use-data-table';
@@ -31,10 +35,9 @@ function RunStatusPill({ status }: { status: PayrollStatus }) {
   );
 }
 
-function RunsTab() {
+function RunsTab({ formOpen, onCloseForm }: { formOpen: boolean; onCloseForm: () => void }) {
   const [runs, setRuns] = useState<PayrollRun[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
 
   async function load() {
@@ -99,21 +102,10 @@ function RunsTab() {
   );
 
   return (
-    <div>
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setFormOpen(true)}
-          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent"
-          style={{ backgroundColor: 'var(--color-accent)' }}
-        >
-          <Plus size={15} strokeWidth={2} />
-          New payroll run
-        </button>
-      </div>
-
-      <div className="mt-4">
+    <>
+      <ListTableSlot>
         <DataTable<PayrollRun>
+          fill
           {...table.tableProps}
           caption="Payroll runs"
           columns={columns}
@@ -134,54 +126,45 @@ function RunsTab() {
             </>
           }
         />
-      </div>
+      </ListTableSlot>
 
-      <PayrollRunFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} />
+      <PayrollRunFormDrawer open={formOpen} onClose={onCloseForm} onSaved={load} />
       <PayrollRunDetailDrawer runId={detailId} onClose={() => setDetailId(null)} onChanged={load} />
-    </div>
+    </>
   );
 }
 
 export default function PayrollPage() {
   const [tab, setTab] = useState<'runs' | 'advances'>('runs');
+  const [advanceStatus, setAdvanceStatus] = useState<AdvanceStatus | ''>('');
+  const [formOpen, setFormOpen] = useState(false);
+  const closeForm = () => setFormOpen(false);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('tab') === 'advances') setTab('advances');
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div>
-        <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-          Payroll
-        </h1>
-        <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-          Payroll runs, payslips, and employee advances.
-        </p>
-      </div>
-
-      <div className="mt-5 flex gap-1 rounded-md border p-0.5" role="group" aria-label="Payroll views" style={{ borderColor: 'var(--color-border)', width: 'fit-content' }}>
+    <ListPage
+      title="Payroll"
+      subtitle="Payroll runs, payslips, and employee advances."
+      action={
         <button
           type="button"
-          aria-pressed={tab === 'runs'}
-          onClick={() => setTab('runs')}
-          className="min-h-9 pointer-coarse:min-h-11 rounded px-3 text-sm font-medium transition-colors"
-          style={{ backgroundColor: tab === 'runs' ? 'var(--color-accent-soft)' : 'transparent', color: tab === 'runs' ? 'var(--color-accent)' : 'var(--color-ink-600)' }}
+          onClick={() => setFormOpen(true)}
+          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent"
+          style={{ backgroundColor: 'var(--color-accent)' }}
         >
-          Payroll runs
+          <Plus size={15} strokeWidth={2} />
+          {tab === 'runs' ? 'New payroll run' : 'Request advance'}
         </button>
-        <button
-          type="button"
-          aria-pressed={tab === 'advances'}
-          onClick={() => setTab('advances')}
-          className="min-h-9 pointer-coarse:min-h-11 rounded px-3 text-sm font-medium transition-colors"
-          style={{ backgroundColor: tab === 'advances' ? 'var(--color-accent-soft)' : 'transparent', color: tab === 'advances' ? 'var(--color-accent)' : 'var(--color-ink-600)' }}
-        >
-          Advances
-        </button>
-      </div>
+      }
+    >
+      <ListToolbar view={<SegmentedControl label="Payroll views" value={tab} onChange={setTab} options={[{ value: 'runs', label: 'Payroll runs' }, { value: 'advances', label: 'Advances' }]} />}>
+        {tab === 'advances' && <SegmentedControl label="Advance status" value={advanceStatus} onChange={setAdvanceStatus} options={ADVANCE_VIEWS} />}
+      </ListToolbar>
 
-      <div className="mt-5">{tab === 'runs' ? <RunsTab /> : <AdvancesTab />}</div>
-    </div>
+      {tab === 'runs' ? <RunsTab formOpen={formOpen} onCloseForm={closeForm} /> : <AdvancesTab status={advanceStatus} formOpen={formOpen} onCloseForm={closeForm} />}
+    </ListPage>
   );
 }

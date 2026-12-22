@@ -12,6 +12,7 @@ import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
+import { HeaderActions } from '../../../components/ui/HeaderActions';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
@@ -209,16 +210,12 @@ export default function ContactsPage() {
       title="Contacts"
       subtitle="Suppliers, drivers, technicians - the operational phonebook"
       action={
-        <>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={exportAll} disabled={exporting || !contacts || contacts.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
-            <Download size={15} strokeWidth={2} />
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
-          <button type="button" onClick={() => setManagingRoles(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={buttonStyle}>
-            <Tags size={15} strokeWidth={2} />
-            Manage roles
-          </button>
+        <HeaderActions
+          secondary={[
+            { label: exporting ? 'Exporting…' : 'Export CSV', icon: Download, disabled: exporting || !contacts || contacts.length === 0, onClick: exportAll },
+            { label: 'Manage roles', icon: Tags, onClick: () => setManagingRoles(true) },
+          ]}
+        >
           <button
             type="button"
             onClick={() => {
@@ -231,8 +228,7 @@ export default function ContactsPage() {
             <Plus size={15} strokeWidth={2} />
             Add contact
           </button>
-        </div>
-        </>
+        </HeaderActions>
       }
     >
       <ListToolbar

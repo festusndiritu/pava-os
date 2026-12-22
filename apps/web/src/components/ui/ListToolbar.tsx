@@ -4,11 +4,11 @@ import type { ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 
 /** The one row above a list: which view on the left, search and filters on the right. Wraps on narrow screens. */
-export function ListToolbar({ view, children }: { view: ReactNode; children: ReactNode }) {
+export function ListToolbar({ view, children }: { view?: ReactNode; children?: ReactNode }) {
   return (
     <div className="mt-5 flex shrink-0 flex-wrap items-center justify-between gap-2">
       {view}
-      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1 sm:justify-end">{children}</div>
+      {children && <div className={`flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-1 ${view ? 'sm:justify-end' : ''}`}>{children}</div>}
     </div>
   );
 }

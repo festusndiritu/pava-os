@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Archive, Copy, Download, Eye, Package, PackagePlus, Pencil, Plus, RotateCcw, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { productsApi, type Brand, type CatalogueStatus, type Category, type Product, type ProductFamily, type StockFilter, type Unit } from '../../../lib/products-api';
 import { AdjustStockDialog } from '../../../components/inventory/AdjustStockDialog';
@@ -16,12 +16,14 @@ import { ProductDetailDrawer } from '../../../components/products/ProductDetailD
 import { fmtNumber } from '../../../lib/format';
 import { downloadCsv } from '../../../lib/csv';
 import { availability, stockLevel, useLowStockThreshold } from '../../../lib/stock';
+import { noteNavigation } from '../../../lib/use-overlay-history';
 import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
+import { HeaderActions } from '../../../components/ui/HeaderActions';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import type { RowAction } from '../../../components/ui/ActionMenu';
@@ -37,6 +39,7 @@ const STOCK_VIEWS: { value: StockFilter | ''; label: string }[] = [
 ];
 
 export default function ProductsPage() {
+  const router = useRouter();
   const { user, hasPermission, canViewCost } = useAuth();
   // The API lets only admins create, edit, archive and restore products, so anyone else would just
   // get a refusal.
@@ -135,6 +138,11 @@ export default function ProductsPage() {
   // Ticked rows are forgotten when the filters change: a selection should never quietly include
   // rows that are no longer on screen.
   const selection = useRowSelection<Product>((p) => p.id, [debouncedSearch, brandId, categoryId, stock, status]);
+
+  function openSetup() {
+    noteNavigation(); // chosen from the phone menu, which is itself an overlay
+    router.push('/products/setup');
+  }
 
   const filtersActive = !!(search || brandId || categoryId || stock);
   function clearFilters() {
@@ -365,34 +373,19 @@ export default function ProductsPage() {
       title="Products"
       subtitle="Your catalogue, prices and stock levels."
       action={
-        <>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/products/setup"
-            className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium"
-            style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}
-          >
-            <SlidersHorizontal size={15} strokeWidth={2} />
-            Catalogue setup
-          </Link>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={exporting || !products || products.length === 0}
-            className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50"
-            style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}
-          >
-            <Download size={15} strokeWidth={2} />
-            {exporting ? 'Exporting…' : 'Export CSV'}
-          </button>
+        <HeaderActions
+          secondary={[
+            { label: 'Catalogue setup', icon: SlidersHorizontal, onClick: openSetup },
+            { label: exporting ? 'Exporting…' : 'Export CSV', icon: Download, disabled: exporting || !products || products.length === 0, onClick: exportCsv },
+          ]}
+        >
           {isAdmin && (
             <button type="button" onClick={() => openCreate()} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent" style={{ backgroundColor: 'var(--color-accent)' }}>
               <Plus size={15} strokeWidth={2} />
               Add product
             </button>
           )}
-        </div>
-        </>
+        </HeaderActions>
       }
     >
       <ListToolbar

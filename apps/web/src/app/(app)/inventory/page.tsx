@@ -1,14 +1,17 @@
 'use client';
 
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Boxes, ClipboardList, PackagePlus, Plus, Search, X } from 'lucide-react';
+import { Boxes, ClipboardList, PackagePlus, Plus } from 'lucide-react';
 import { inventoryApi, type InventoryReceipt, type InventorySummary, type Product, type ReceiptKind, type StockFilter } from '../../../lib/products-api';
 import { ReceiveInventoryDrawer } from '../../../components/inventory/ReceiveInventoryDrawer';
 import { StockLevelsTable } from '../../../components/inventory/StockLevelsTable';
 import { ReorderTab } from '../../../components/inventory/ReorderTab';
 import { ProductDetailDrawer } from '../../../components/products/ProductDetailDrawer';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
 import { useAuth } from '../../../lib/auth-context';
 import { fmtNumber } from '../../../lib/format';
 import { useDebounced } from '../../../lib/use-debounced';
@@ -19,10 +22,10 @@ function fmtDate(iso: string) {
 }
 
 type TabKey = 'levels' | 'reorder' | 'receipts';
-const TABS: { key: TabKey; label: string; icon: typeof Boxes }[] = [
-  { key: 'levels', label: 'Stock levels', icon: Boxes },
-  { key: 'reorder', label: 'Reorder', icon: PackagePlus },
-  { key: 'receipts', label: 'Receipts', icon: ClipboardList },
+const TABS: { value: TabKey; label: string; icon: typeof Boxes }[] = [
+  { value: 'levels', label: 'Stock levels', icon: Boxes },
+  { value: 'reorder', label: 'Reorder', icon: PackagePlus },
+  { value: 'receipts', label: 'Receipts', icon: ClipboardList },
 ];
 
 const KINDS: { value: ReceiptKind | ''; label: string }[] = [
@@ -32,8 +35,6 @@ const KINDS: { value: ReceiptKind | ''; label: string }[] = [
 ];
 
 const SYSTEM_SUPPLIERS = new Set(['Stock adjustment', 'Customer return', 'Opening Balance']);
-
-const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
 function SummaryCard({ label, value, hint, tone = 'default', onClick }: { label: string; value: string; hint?: string; tone?: 'default' | 'warn' | 'bad'; onClick?: () => void }) {
   const color = tone === 'bad' ? 'var(--color-status-bad)' : tone === 'warn' ? 'var(--color-status-warn)' : 'var(--color-ink-900)';
@@ -121,15 +122,6 @@ export default function InventoryPage() {
     setTab('levels');
   }
 
-  function onTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const i = TABS.findIndex((t) => t.key === tab);
-    const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
-    setTab(next.key);
-    document.getElementById(`inventory-tab-${next.key}`)?.focus();
-  }
-
   const receiptsFiltered = !!(receiptSearch || kind);
   const emptyReceipts = (
     <>
@@ -210,16 +202,10 @@ export default function InventoryPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Inventory
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Stock receipts and costs
-          </p>
-        </div>
+    <ListPage
+      title="Inventory"
+      subtitle="Stock receipts and costs"
+      action={
         <button
           type="button"
           onClick={() => {
@@ -232,10 +218,10 @@ export default function InventoryPage() {
           <Plus size={15} strokeWidth={2} />
           Receive inventory
         </button>
-      </div>
-
+      }
+    >
       {summary && (
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mt-4 grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
           <SummaryCard label="Products" value={fmtNumber(summary.productCount)} hint={`${fmtNumber(summary.inStockCount)} in stock`} onClick={() => showStock('')} />
           <SummaryCard
             label="Needs restock"
@@ -256,36 +242,10 @@ export default function InventoryPage() {
         </div>
       )}
 
-      <div role="tablist" aria-label="Inventory views" onKeyDown={onTabKeyDown} className="mt-4 flex gap-1.5">
-        {TABS.map((t) => {
-          const active = tab === t.key;
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.key}
-              id={`inventory-tab-${t.key}`}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              aria-controls={`inventory-panel-${t.key}`}
-              tabIndex={active ? 0 : -1}
-              onClick={() => setTab(t.key)}
-              className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium"
-              style={{
-                borderColor: active ? 'var(--color-accent)' : 'var(--color-border)',
-                backgroundColor: active ? 'var(--color-accent-soft)' : 'transparent',
-                color: active ? 'var(--color-accent)' : 'var(--color-ink-600)',
-              }}
-            >
-              <Icon size={14} strokeWidth={2} />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <ListToolbar view={<SegmentedControl label="Inventory views" tabs="inventory" value={tab} onChange={setTab} options={TABS} />} />
 
       {tab === 'levels' && (
-        <div role="tabpanel" id="inventory-panel-levels" aria-labelledby="inventory-tab-levels" className="mt-4">
+        <div role="tabpanel" id="inventory-panel-levels" aria-labelledby="inventory-tab-levels" className="pava-fade-in flex flex-col md:min-h-0 md:flex-1">
           <StockLevelsTable
             onOpenProduct={setDetailId}
             onReceive={(p) => {
@@ -308,53 +268,21 @@ export default function InventoryPage() {
       )}
 
       {tab === 'reorder' && (
-        <div role="tabpanel" id="inventory-panel-reorder" aria-labelledby="inventory-tab-reorder" className="mt-4">
+        <div role="tabpanel" id="inventory-panel-reorder" aria-labelledby="inventory-tab-reorder" className="pava-fade-in flex flex-col md:min-h-0 md:flex-1">
           <ReorderTab />
         </div>
       )}
 
       {tab === 'receipts' && (
-        <div role="tabpanel" id="inventory-panel-receipts" aria-labelledby="inventory-tab-receipts" className="mt-4">
-          <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[240px] flex-1">
-              <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-              <input
-                type="search"
-                aria-label="Search receipts"
-                value={receiptSearch}
-                onChange={(e) => setReceiptSearch(e.target.value)}
-                placeholder="Supplier, reference or product…"
-                className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-                style={inputStyle}
-              />
-              {receiptSearch && (
-                <button type="button" aria-label="Clear search" onClick={() => setReceiptSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-                  <X size={14} strokeWidth={2} />
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter receipts">
-            {KINDS.map((k) => (
-              <button
-                key={k.value || 'all'}
-                type="button"
-                aria-pressed={kind === k.value}
-                onClick={() => setKind(k.value)}
-                className="min-h-8 pointer-coarse:min-h-11 rounded-full border px-3 text-xs font-medium"
-                style={{
-                  borderColor: kind === k.value ? 'var(--color-accent)' : 'var(--color-border)',
-                  backgroundColor: kind === k.value ? 'var(--color-accent-soft)' : 'transparent',
-                  color: kind === k.value ? 'var(--color-accent)' : 'var(--color-ink-600)',
-                }}
-              >
-                {k.label}
-              </button>
-            ))}
-          </div>
+        <div role="tabpanel" id="inventory-panel-receipts" aria-labelledby="inventory-tab-receipts" className="pava-fade-in flex flex-col md:min-h-0 md:flex-1">
+          <ListToolbar view={<SegmentedControl label="Filter receipts" value={kind} onChange={setKind} options={KINDS} />}>
+            <SearchField label="Search receipts" placeholder="Supplier, reference or product…" value={receiptSearch} onChange={setReceiptSearch} />
+          </ListToolbar>
 
-          <div className="mt-4">
+          <ListTableSlot>
             <DataTable<InventoryReceipt>
+              fill
+              viewKey={kind}
               {...receiptsTable.tableProps}
               caption="Inventory receipts"
               columns={receiptColumns}
@@ -364,7 +292,7 @@ export default function InventoryPage() {
               renderCard={receiptCard}
               empty={emptyReceipts}
             />
-          </div>
+          </ListTableSlot>
         </div>
       )}
 
@@ -393,6 +321,6 @@ export default function InventoryPage() {
           stockChanged();
         }}
       />
-    </div>
+    </ListPage>
   );
 }

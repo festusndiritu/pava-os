@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Download, Eye, PackagePlus, Search, Truck, X } from 'lucide-react';
+import { Download, Eye, PackagePlus, Truck, X } from 'lucide-react';
 import { productsApi, type Category, type Product, type StockFilter } from '../../lib/products-api';
 import { ProductIcon } from '../pos/ProductIcon';
 import { AdjustStockDialog } from './AdjustStockDialog';
 import { StockBadge } from './StockBadge';
 import { DataTable, type Column } from '../ui/DataTable';
+import { ListTableSlot } from '../ui/ListPage';
+import { ListToolbar, SearchField } from '../ui/ListToolbar';
+import { SegmentedControl } from '../ui/SegmentedControl';
 import type { RowAction } from '../ui/ActionMenu';
 import { useAuth } from '../../lib/auth-context';
 import { fmtNumber } from '../../lib/format';
@@ -208,58 +211,23 @@ export function StockLevelsTable({
   );
 
   return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-[240px] flex-1">
-          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-          <input
-            type="search"
-            aria-label="Search stock"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products…"
-            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-            style={inputStyle}
-          />
-          {search && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
+    <>
+      <ListToolbar view={<SegmentedControl label="Filter by stock level" value={stock} onChange={onStockChange} options={STOCK_VIEWS} />}>
+        <SearchField label="Search stock" placeholder="Search products…" value={search} onChange={setSearch} />
         <Select inline aria-label="Filter by category" value={categoryId} onChange={setCategoryId} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} style={inputStyle} />
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by stock level">
-        {STOCK_VIEWS.map((c) => (
-          <button
-            key={c.value || 'all'}
-            type="button"
-            aria-pressed={stock === c.value}
-            onClick={() => onStockChange(c.value)}
-            className="min-h-8 pointer-coarse:min-h-11 rounded-full border px-3 text-xs font-medium"
-            style={{
-              borderColor: stock === c.value ? 'var(--color-accent)' : 'var(--color-border)',
-              backgroundColor: stock === c.value ? 'var(--color-accent-soft)' : 'transparent',
-              color: stock === c.value ? 'var(--color-accent)' : 'var(--color-ink-600)',
-            }}
-          >
-            {c.label}
-          </button>
-        ))}
         {filtersActive && (
-          <button type="button" onClick={clearFilters} className="ml-1 flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 rounded-full px-2.5 text-xs font-medium" style={{ color: 'var(--color-ink-600)' }}>
-            <X size={13} strokeWidth={2} />
+          <button type="button" onClick={clearFilters} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-md px-2.5 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
+            <X size={14} strokeWidth={2} />
             Clear filters
           </button>
         )}
-        <span className="ml-auto text-xs" style={{ color: 'var(--color-ink-600)' }} aria-live="polite">
-          {threshold !== null && `Low at ${fmtNumber(threshold)} or fewer`}
-        </span>
-      </div>
+      </ListToolbar>
 
-      <div className="mt-4">
+      <ListTableSlot>
         <DataTable<Product>
+          fill
+          viewKey={stock}
+          summary={threshold !== null && <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>Low at {fmtNumber(threshold)} or fewer</p>}
           {...table.tableProps}
           caption="Stock levels"
           columns={columns}
@@ -273,7 +241,7 @@ export function StockLevelsTable({
           bulkActions={bulkActions}
           empty={emptyState}
         />
-      </div>
+      </ListTableSlot>
 
       {adjusting && (
         <AdjustStockDialog
@@ -286,6 +254,6 @@ export function StockLevelsTable({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

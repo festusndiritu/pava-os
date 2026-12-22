@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FileText, Search, Filter, ShieldCheck, UserRound, Clock, Activity, X } from 'lucide-react';
+import { FileText, ShieldCheck, UserRound, Clock, Activity, X } from 'lucide-react';
 import { useAuth } from '../../../lib/auth-context';
 import { auditApi, type AuditLogEntry } from '../../../lib/audit-api';
 import { Avatar } from '../../../components/Avatar';
 import { useServerTable } from '../../../lib/use-data-table';
 import { useDebounced } from '../../../lib/use-debounced';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 
@@ -53,7 +54,7 @@ function fmtDate(iso: string) {
   }).format(new Date(iso));
 }
 
-const filterStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' };
+const filterStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
 function Actor({ log, size }: { log: AuditLogEntry; size: number }) {
   return log.actor ? (
@@ -189,32 +190,11 @@ export default function AuditPage() {
   return (
     <ListPage
       title="Audit Trail"
-      subtitle="Activity log"
+      subtitle="Who did what, and when. Newest first."
     >
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <div className="relative flex items-center">
-          <Search size={14} strokeWidth={2} className="pointer-events-none absolute left-2.5" style={{ color: 'var(--color-ink-600)' }} />
-          <input
-            type="search"
-            aria-label="Filter by action"
-            placeholder="Filter by action..."
-            value={filterAction}
-            onChange={(e) => setFilterAction(e.target.value)}
-            className="w-52 rounded-md border py-2 pl-8 pr-8 text-sm outline-none transition-shadow focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-            style={filterStyle}
-          />
-          {filterAction && (
-            <button type="button" aria-label="Clear action filter" onClick={() => setFilterAction('')} className="absolute right-0.5 flex icon-btn items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
-
-        <div className="relative flex items-center">
-          <Filter size={14} strokeWidth={2} className="pointer-events-none absolute left-2.5 z-10" style={{ color: 'var(--color-ink-600)' }} />
-          <Select inline className="w-40 pl-8" aria-label="Filter by entity" value={filterEntity} onChange={setFilterEntity} options={[{ value: '', label: 'All entities' }, ...entityTypes.map((t) => ({ value: t, label: t }))]} style={filterStyle} />
-        </div>
-
+      <ListToolbar>
+        <SearchField label="Filter by action" placeholder="Filter by action…" value={filterAction} onChange={setFilterAction} />
+        <Select inline aria-label="Filter by entity" value={filterEntity} onChange={setFilterEntity} options={[{ value: '', label: 'All entities' }, ...entityTypes.map((t) => ({ value: t, label: t }))]} style={filterStyle} />
         {filtersActive && (
           <button
             type="button"
@@ -222,13 +202,14 @@ export default function AuditPage() {
               setFilterAction('');
               setFilterEntity('');
             }}
-            className="min-h-9 pointer-coarse:min-h-11 text-sm font-medium"
-            style={{ color: 'var(--color-accent)' }}
+            className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-md px-2.5 text-sm font-medium"
+            style={{ color: 'var(--color-ink-600)' }}
           >
+            <X size={14} strokeWidth={2} />
             Clear filters
           </button>
         )}
-      </div>
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<AuditLogEntry>

@@ -29,7 +29,9 @@ export const actionList = (items: RowActionInput[]): RowAction[] => items.filter
 const TONES = { default: 'var(--color-ink-900)', danger: 'var(--color-status-bad)', accent: 'var(--color-accent)' } as const;
 
 /** The "⋮" button at the end of a row, and the menu it opens. */
-export function ActionMenu({ actions, label, heading }: { actions: RowAction[];  label: string;  heading?: string }) {
+export function ActionMenu({ actions, label, heading, outlined }: { actions: RowAction[];  label: string;  heading?: string;
+  /** A bordered trigger the height of a page button, for use beside one. */
+  outlined?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -230,8 +232,8 @@ export function ActionMenu({ actions, label, heading }: { actions: RowAction[]; 
           else setOpen(true);
         }}
         onKeyDown={onTriggerKeyDown}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--color-bg)] md:h-9 md:w-9"
-        style={{ color: 'var(--color-ink-600)', backgroundColor: open ? 'var(--color-bg)' : undefined }}
+        className={`flex shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--color-bg)] ${outlined ? 'h-10 w-10 border pointer-coarse:h-11 pointer-coarse:w-11' : 'h-11 w-11 md:h-9 md:w-9'}`}
+        style={{ color: 'var(--color-ink-600)', borderColor: 'var(--color-border)', backgroundColor: open ? 'var(--color-bg)' : outlined ? 'var(--color-surface)' : undefined }}
       >
         <MoreVertical size={17} strokeWidth={2} aria-hidden />
       </button>
