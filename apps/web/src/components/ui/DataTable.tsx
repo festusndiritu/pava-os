@@ -57,6 +57,8 @@ export interface DataTableProps<T> {
   skeletonRows?: number;
   /** Which view the rows on screen belong to; when it changes they fade in. */
   viewKey?: string;
+  /** A figure about the whole list (a total, say), shown at the right of the footer. */
+  summary?: ReactNode;
   /**
    * Fill the height the parent gives (use inside `ListPage`): the rows scroll inside the table, the
    * column headings stay at its top and the pagination at its bottom. Phones are unaffected.
@@ -124,6 +126,7 @@ export function DataTable<T>({
   empty,
   skeletonRows = 5,
   viewKey,
+  summary,
   fill,
 }: DataTableProps<T>) {
   const HEAD = fill ? 'md:sticky md:top-0 md:z-10' : '';
@@ -467,7 +470,7 @@ export function DataTable<T>({
 
       {pagination && status !== 'loading' && (
         <div className={`shrink-0 ${fill ? 'md:order-2' : ''}`}>
-          <TablePagination {...pagination} />
+          <TablePagination {...pagination} summary={summary} />
         </div>
       )}
     </div>

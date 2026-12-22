@@ -29,7 +29,7 @@ import { toast } from '../../../components/ui/Toast';
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
-const STOCK_CHIPS: { value: StockFilter | ''; label: string }[] = [
+const STOCK_VIEWS: { value: StockFilter | ''; label: string }[] = [
   { value: '', label: 'All stock' },
   { value: 'in', label: 'In stock' },
   { value: 'low', label: 'Low' },
@@ -363,7 +363,7 @@ export default function ProductsPage() {
   return (
     <ListPage
       title="Products"
-      subtitle="Search products"
+      subtitle="Your catalogue, prices and stock levels."
       action={
         <>
         <div className="flex items-center gap-2">
@@ -396,37 +396,23 @@ export default function ProductsPage() {
       }
     >
       <ListToolbar
-        view={<SegmentedControl label="Catalogue status" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }]} />}
+        view={
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <SegmentedControl label="Catalogue status" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }]} />
+            <SegmentedControl label="Stock level" value={stock} onChange={setStock} options={STOCK_VIEWS} />
+          </div>
+        }
       >
         <SearchField label="Search products" placeholder='Try "1.5 inch square pipe" or "16 gauge"' value={search} onChange={setSearch} />
         <Select inline aria-label="Filter by brand" value={brandId} onChange={setBrandId} options={[{ value: '', label: 'All brands' }, ...brands.map((b) => ({ value: b.id, label: b.name }))]} style={inputStyle} />
         <Select inline aria-label="Filter by category" value={categoryId} onChange={setCategoryId} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} style={inputStyle} />
-      </ListToolbar>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by stock level">
-        {STOCK_CHIPS.map((c) => (
-          <button
-            key={c.value || 'all'}
-            type="button"
-            aria-pressed={stock === c.value}
-            onClick={() => setStock(c.value)}
-            className="min-h-8 pointer-coarse:min-h-11 rounded-full border px-3 text-xs font-medium"
-            style={{
-              borderColor: stock === c.value ? 'var(--color-accent)' : 'var(--color-border)',
-              backgroundColor: stock === c.value ? 'var(--color-accent-soft)' : 'transparent',
-              color: stock === c.value ? 'var(--color-accent)' : 'var(--color-ink-600)',
-            }}
-          >
-            {c.label}
-          </button>
-        ))}
         {filtersActive && (
-          <button type="button" onClick={clearFilters} className="ml-1 flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 rounded-full px-2.5 text-xs font-medium" style={{ color: 'var(--color-ink-600)' }}>
-            <X size={13} strokeWidth={2} />
+          <button type="button" onClick={clearFilters} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-md px-2.5 text-sm font-medium" style={{ color: 'var(--color-ink-600)' }}>
+            <X size={14} strokeWidth={2} />
             Clear filters
           </button>
         )}
-      </div>
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Product>

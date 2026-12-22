@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Plus, Receipt } from 'lucide-react';
 import { expensesApi, type Expense, type ExpenseCategory, type ExpenseStatus } from '../../../lib/expenses-api';
 import { ExpenseFormDrawer } from '../../../components/expenses/ExpenseFormDrawer';
@@ -9,6 +9,8 @@ import { money } from '../../../lib/format';
 import { useClientTable, useRowSelection } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import { toast } from '../../../components/ui/Toast';
@@ -22,6 +24,13 @@ const STATUS_STYLE: Record<ExpenseStatus, { label: string; fg: string; bg: strin
   APPROVED: { label: 'Approved', fg: 'var(--color-status-ok)', bg: 'var(--color-status-okSoft)' },
   PAID: { label: 'Paid', fg: 'var(--color-ink-600)', bg: 'var(--color-bg)' },
 };
+
+const STATUS_VIEWS: { value: ExpenseStatus | ''; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'PAID', label: 'Paid' },
+];
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
@@ -39,6 +48,7 @@ export default function ExpensesPage() {
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<ExpenseStatus | ''>('');
+  const [search, setSearch] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
 
@@ -61,11 +71,16 @@ export default function ExpensesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryId, status]);
 
-  const total = expenses?.reduce((s, e) => s + e.amount, 0) ?? 0;
+  const q = search.trim().toLowerCase();
+  const matches = useMemo(
+    () => (expenses && q ? expenses.filter((e) => [e.description, e.vendor, e.category?.name, e.reference].some((v) => v?.toLowerCase().includes(q))) : expenses),
+    [expenses, q],
+  );
+  const total = matches?.reduce((s, e) => s + e.amount, 0) ?? 0;
 
   // Newest first.
   const table = useClientTable<Expense>({
-    rows: expenses,
+    rows: matches,
     sortValues: {
       date: (e) => e.date,
       category: (e) => e.category?.name,
@@ -74,11 +89,11 @@ export default function ExpensesPage() {
       amount: (e) => e.amount,
     },
     defaultSort: { id: 'date', dir: 'desc' },
-    deps: [categoryId, status],
+    deps: [categoryId, status, q],
     error: loadError,
     onRetry: load,
   });
-  const selection = useRowSelection<Expense>((e) => e.id, [categoryId, status]);
+  const selection = useRowSelection<Expense>((e) => e.id, [categoryId, status, q]);
   const selectedTotal = selection.items.reduce((s, e) => s + e.amount, 0);
 
   function openEdit(e: Expense) {
@@ -134,7 +149,7 @@ export default function ExpensesPage() {
       action={
         <>
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => expenses && exportRows(table.sortedRows ?? expenses, 'expenses')} disabled={!expenses || expenses.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
+          <button type="button" onClick={() => exportRows(table.sortedRows ?? [], 'expenses')} disabled={!matches || matches.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
             <Download size={15} strokeWidth={2} />
             Export CSV
           </button>
@@ -154,33 +169,22 @@ export default function ExpensesPage() {
         </>
       }
     >
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      <ListToolbar view={<SegmentedControl label="Expense status" value={status} onChange={setStatus} options={STATUS_VIEWS} />}>
+        <SearchField label="Search expenses" placeholder="Search description, vendor, category…" value={search} onChange={setSearch} />
         <Select inline aria-label="Filter by category" value={categoryId} onChange={setCategoryId} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} style={inputStyle} />
-        <Select
-          inline
-          aria-label="Filter by status"
-          value={status}
-          onChange={(v) => setStatus(v as ExpenseStatus | '')}
-          options={[
-            { value: '', label: 'All statuses' },
-            { value: 'PENDING', label: 'Pending' },
-            { value: 'APPROVED', label: 'Approved' },
-            { value: 'PAID', label: 'Paid' },
-          ]}
-          style={inputStyle}
-        />
-        {expenses && expenses.length > 0 && (
-          <span className="ml-auto text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            {selection.count > 0 ? 'Selected' : 'Total'}: <span className="font-semibold data-num" style={{ color: 'var(--color-ink-900)' }}>{money(selection.count > 0 ? selectedTotal : total)}</span>
-          </span>
-        )}
-      </div>
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Expense>
           fill
           {...table.tableProps}
           caption="Expenses"
+          viewKey={status}
+          summary={
+            <p className="text-sm" style={{ color: 'var(--color-ink-600)' }}>
+              {selection.count > 0 ? 'Selected' : 'Total'}: <span className="font-semibold data-num" style={{ color: 'var(--color-ink-900)' }}>{money(selection.count > 0 ? selectedTotal : total)}</span>
+            </p>
+          }
           columns={columns}
           rowKey={(e) => e.id}
           rowLabel={(e) => `${e.category?.name ?? 'Expense'} ${fmtDate(e.date)}`}
@@ -198,10 +202,10 @@ export default function ExpensesPage() {
             <>
               <Receipt size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
               <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-                {categoryId || status ? 'No expenses match these filters' : 'No expenses recorded'}
+                {q || categoryId || status ? 'No expenses match these filters' : 'No expenses recorded'}
               </p>
               <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-                {categoryId || status ? 'Try a different category or status.' : 'Log rent, utilities, or other operating costs to start tracking them.'}
+                {q || categoryId || status ? 'Try a different search, category or status.' : 'Log rent, utilities, or other operating costs to start tracking them.'}
               </p>
             </>
           }

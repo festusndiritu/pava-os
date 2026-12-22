@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { fmtNumber } from '../../lib/format';
 import { Select } from './inputs';
@@ -25,7 +26,7 @@ function PageButton({ children, label, onClick, disabled, current }: { children:
   );
 }
 
-export function TablePagination({ page, pageSize, total, onPageChange, onPageSizeChange, pageSizeOptions }: PaginationState) {
+export function TablePagination({ page, pageSize, total, onPageChange, onPageSizeChange, pageSizeOptions, summary }: PaginationState & { summary?: ReactNode }) {
   if (total === 0) return null;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const from = (page - 1) * pageSize + 1;
@@ -79,6 +80,7 @@ export function TablePagination({ page, pageSize, total, onPageChange, onPageSiz
             </PageButton>
           </nav>
         )}
+        {summary}
       </div>
     </div>
   );
