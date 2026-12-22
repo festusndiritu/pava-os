@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Archive, Copy, Download, Eye, Package, PackagePlus, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Truck, X } from 'lucide-react';
+import { Archive, Copy, Download, Eye, Package, PackagePlus, Pencil, Plus, RotateCcw, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { productsApi, type Brand, type CatalogueStatus, type Category, type Product, type ProductFamily, type StockFilter, type Unit } from '../../../lib/products-api';
 import { AdjustStockDialog } from '../../../components/inventory/AdjustStockDialog';
 import { ReceiveInventoryDrawer } from '../../../components/inventory/ReceiveInventoryDrawer';
@@ -20,6 +20,8 @@ import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import type { RowAction } from '../../../components/ui/ActionMenu';
@@ -125,8 +127,10 @@ export default function ProductsPage() {
     deps: [debouncedSearch, brandId, categoryId, stock, status],
     defaultSort: { id: 'name', dir: 'asc' },
     live: ['Product', 'ProductFamily', 'InventoryBatch', 'InventoryMovement'],
+    view: status,
   });
   const { rows: products, reload: loadProducts } = table;
+  const shownStatus = table.loadedView ?? status;
 
   // Ticked rows are forgotten when the filters change: a selection should never quietly include
   // rows that are no longer on screen.
@@ -209,10 +213,10 @@ export default function ProductsPage() {
     <>
       <Package size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
       <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-        {status === 'archived' && !filtersActive ? 'No archived products' : filtersActive ? 'No products match your filters' : 'No products yet'}
+        {shownStatus === 'archived' && !filtersActive ? 'No archived products' : filtersActive ? 'No products match your filters' : 'No products yet'}
       </p>
       <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-        {filtersActive ? 'Try a different term, or clear the filters.' : status === 'archived' ? 'Products you archive will show up here.' : isAdmin ? 'Add your first product to the catalogue.' : 'Nothing has been added to the catalogue yet.'}
+        {filtersActive ? 'Try a different term, or clear the filters.' : shownStatus === 'archived' ? 'Products you archive will show up here.' : isAdmin ? 'Add your first product to the catalogue.' : 'Nothing has been added to the catalogue yet.'}
       </p>
       {filtersActive ? (
         <button type="button" onClick={clearFilters} className="mt-3 min-h-10 pointer-coarse:min-h-11 rounded-md border px-3 text-sm font-medium" style={{ borderColor: 'var(--color-border)', color: 'var(--color-ink-900)' }}>
@@ -391,46 +395,13 @@ export default function ProductsPage() {
         </>
       }
     >
-      <div className="mt-4 flex gap-1.5" role="group" aria-label="Catalogue status">
-        {(['active', 'archived'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={status === s}
-            onClick={() => setStatus(s)}
-            className="min-h-9 pointer-coarse:min-h-11 rounded-md border px-3 text-sm font-medium"
-            style={{
-              borderColor: status === s ? 'var(--color-accent)' : 'var(--color-border)',
-              backgroundColor: status === s ? 'var(--color-accent-soft)' : 'transparent',
-              color: status === s ? 'var(--color-accent)' : 'var(--color-ink-600)',
-            }}
-          >
-            {s === 'active' ? 'Active' : 'Archived'}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <div className="relative min-w-[240px] flex-1">
-          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-          <input
-            type="search"
-            aria-label="Search products"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder='Try "1.5 inch square pipe" or "16 gauge"'
-            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-            style={inputStyle}
-          />
-          {search && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
+      <ListToolbar
+        view={<SegmentedControl label="Catalogue status" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }]} />}
+      >
+        <SearchField label="Search products" placeholder='Try "1.5 inch square pipe" or "16 gauge"' value={search} onChange={setSearch} />
         <Select inline aria-label="Filter by brand" value={brandId} onChange={setBrandId} options={[{ value: '', label: 'All brands' }, ...brands.map((b) => ({ value: b.id, label: b.name }))]} style={inputStyle} />
         <Select inline aria-label="Filter by category" value={categoryId} onChange={setCategoryId} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} style={inputStyle} />
-      </div>
+      </ListToolbar>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by stock level">
         {STOCK_CHIPS.map((c) => (
@@ -462,6 +433,7 @@ export default function ProductsPage() {
           fill
           {...table.tableProps}
           caption="Products"
+          viewKey={shownStatus}
           columns={columns}
           rowKey={(p) => p.id}
           rowLabel={productName}

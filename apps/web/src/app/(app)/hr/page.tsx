@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Search, UserSquare2, X } from 'lucide-react';
+import { Plus, UserSquare2 } from 'lucide-react';
 import { hrApi, type Employee, type EmploymentStatus } from '../../../lib/hr-api';
 import { Avatar } from '../../../components/Avatar';
 import { EmployeeFormDrawer } from '../../../components/hr/EmployeeFormDrawer';
@@ -11,9 +11,9 @@ import { ApiError } from '../../../lib/api';
 import { useClientTable } from '../../../lib/use-data-table';
 import { useDebounced } from '../../../lib/use-debounced';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
-
-const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
 const STATUS_TABS: { key: EmploymentStatus | ''; label: string }[] = [
   { key: '', label: 'All' },
@@ -131,7 +131,7 @@ export default function HrPage() {
             setEditing(null);
             setFormOpen(true);
           }}
-          className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium text-on-accent"
+          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent"
           style={{ backgroundColor: 'var(--color-accent)' }}
         >
           <Plus size={15} strokeWidth={2} />
@@ -140,45 +140,18 @@ export default function HrPage() {
         </>
       }
     >
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <div className="relative max-w-sm flex-1">
-          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-          <input
-            type="search"
-            aria-label="Search employees"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, title, or department"
-            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-            style={inputStyle}
-          />
-          {search && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
-        <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Employment status" style={{ borderColor: 'var(--color-border)' }}>
-          {STATUS_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              aria-pressed={status === t.key}
-              onClick={() => setStatus(t.key)}
-              className="min-h-9 pointer-coarse:min-h-11 rounded px-2.5 text-xs font-medium transition-colors"
-              style={{ backgroundColor: status === t.key ? 'var(--color-accent-soft)' : 'transparent', color: status === t.key ? 'var(--color-accent)' : 'var(--color-ink-600)' }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <ListToolbar
+        view={<SegmentedControl label="Employment status" value={status} onChange={setStatus} options={STATUS_TABS.map((t) => ({ value: t.key, label: t.label }))} />}
+      >
+        <SearchField label="Search employees" placeholder="Search by name, title, or department" value={search} onChange={setSearch} />
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Employee>
           fill
           {...table.tableProps}
           caption="Employees"
+          viewKey={status}
           columns={columns}
           rowKey={(e) => e.id}
           rowLabel={(e) => e.displayName}

@@ -78,6 +78,8 @@ export function useServerTable<T>(opts: {
    * quietly (no spinner, a failure keeps what is shown), so the person never has to reload it.
    */
   live?: readonly string[];
+  /** Which view is being asked for. `loadedView` follows it once that view's rows have arrived. */
+  view?: string;
 }) {
   const { deps, defaultSort } = opts;
   const [sortState, setSortState] = useState<SortState | null>(null);
@@ -85,6 +87,7 @@ export function useServerTable<T>(opts: {
   const [pageSize, setPageSize] = useState(opts.pageSize ?? DEFAULT_PAGE_SIZE);
   const [rows, setRows] = useState<T[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [loadedView, setLoadedView] = useState(opts.view);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -129,6 +132,7 @@ export function useServerTable<T>(opts: {
           return;
         }
         setRows(items);
+        setLoadedView(opts.view);
         setTotal(all);
         setLoading(false);
       })
@@ -137,6 +141,7 @@ export function useServerTable<T>(opts: {
         if (silent) return; // keep what is on screen; the next change or the person's reload tries again
         setError(errorMessage(err));
         setRows((prev) => prev ?? []);
+        setLoadedView(opts.view);
         setLoading(false);
       });
     // runKey stands in for the query the closure above was built from.
@@ -162,6 +167,7 @@ export function useServerTable<T>(opts: {
   return {
     rows,
     total,
+    loadedView,
     loading,
     error,
     reload,

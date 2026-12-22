@@ -17,6 +17,8 @@ export interface Column<T> {
   sortable?: boolean;
   defaultDir?: SortDir;
   hideBelow?: 'lg' | 'xl';
+  /** Fixed share of the table, so headings don't shift when the rows change (another view, or none at all). */
+  width?: string;
   className?: string;
 }
 
@@ -53,6 +55,8 @@ export interface DataTableProps<T> {
   /** What to show when there are no rows (and no error). */
   empty: ReactNode;
   skeletonRows?: number;
+  /** Which view the rows on screen belong to; when it changes they fade in. */
+  viewKey?: string;
   /**
    * Fill the height the parent gives (use inside `ListPage`): the rows scroll inside the table, the
    * column headings stay at its top and the pagination at its bottom. Phones are unaffected.
@@ -119,6 +123,7 @@ export function DataTable<T>({
   onRetry,
   empty,
   skeletonRows = 5,
+  viewKey,
   fill,
 }: DataTableProps<T>) {
   const HEAD = fill ? 'md:sticky md:top-0 md:z-10' : '';
@@ -143,6 +148,10 @@ export function DataTable<T>({
   const selectable = !!selection;
   const hasRows = !!rows && rows.length > 0;
   const status: 'loading' | 'error' | 'empty' | 'rows' = error && !hasRows ? 'error' : rows === null ? 'loading' : rows.length === 0 ? 'empty' : 'rows';
+  // Nothing to list: the message takes the whole table and sits in the middle of it.
+  const centred = !!fill && (status === 'empty' || status === 'error');
+  const bodyKey = viewKey === undefined ? undefined : `${viewKey}:${status === 'loading'}`;
+  const bodyFade = viewKey === undefined ? '' : 'pava-fade-in';
   const colCount = (selectable ? 1 : 0) + (detail ? 1 : 0) + columns.length + (actions ? 1 : 0);
 
   const pageKeys = rows?.map(rowKey) ?? [];
@@ -270,14 +279,14 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div ref={scrollRef} className={`hidden md:block ${fill ? 'md:min-h-0 md:flex-1 md:overflow-auto' : 'overflow-x-auto'}`} data-selecting={!!selection && selection.count > 0}>
-        <table className="w-full text-sm">
+      <div ref={scrollRef} className={`hidden md:block ${fill ? 'md:min-h-0 md:flex-1 md:overflow-auto' : 'overflow-x-auto'} ${centred ? 'md:flex md:flex-col' : ''}`} data-selecting={!!selection && selection.count > 0}>
+        <table className={`w-full text-sm ${centred ? 'flex-1' : ''}`}>
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr className="text-left text-xs">
+            <tr className={`text-left text-xs ${centred ? 'h-px' : ''}`}>
               {selectable && (
                 <th scope="col" className={`w-12 px-2 py-1 ${HEAD}`} style={HEAD_STYLE}>
-                  <Checkbox checked={allOnPage} indeterminate={someOnPage} label="Select all on this page" onClick={togglePage} />
+                  {hasRows ? <Checkbox checked={allOnPage} indeterminate={someOnPage} label="Select all on this page" onClick={togglePage} /> : <span className="block h-9 w-9" />}
                 </th>
               )}
               {detail && (
@@ -291,7 +300,7 @@ export function DataTable<T>({
                   scope="col"
                   aria-sort={c.sortable ? (sort?.id === c.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') : undefined}
                   className={`px-4 py-2.5 font-medium ${HEAD} ${c.align === 'right' ? 'text-right' : ''} ${c.hideBelow ? HIDE_BELOW[c.hideBelow] : ''}`}
-                  style={{ ...HEAD_STYLE, color: 'var(--color-ink-600)' }}
+                  style={{ ...HEAD_STYLE, color: 'var(--color-ink-600)', width: c.width }}
                 >
                   {c.sortable && onSortChange ? <SortButton column={c} sort={sort} onSortChange={onSortChange} /> : c.header}
                 </th>
@@ -303,7 +312,7 @@ export function DataTable<T>({
               )}
             </tr>
           </thead>
-          <tbody style={{ opacity: loading && status === 'rows' ? 0.55 : 1, transition: 'opacity 120ms' }}>
+          <tbody key={bodyKey} className={bodyFade} style={{ opacity: loading && status === 'rows' ? 0.55 : 1, transition: 'opacity 120ms' }}>
             {status === 'loading' &&
               [...Array(skeletonRows)].map((_, i) => (
                 <tr key={i} className="border-b" style={border}>
@@ -416,7 +425,7 @@ export function DataTable<T>({
             )}
           </div>
         )}
-        <div className="divide-y divide-[var(--color-border)]" style={{ opacity: loading && status === 'rows' ? 0.55 : 1, transition: 'opacity 120ms' }}>
+        <div key={bodyKey} className={`divide-y divide-[var(--color-border)] ${bodyFade}`} style={{ opacity: loading && status === 'rows' ? 0.55 : 1, transition: 'opacity 120ms' }}>
           {status === 'loading' &&
             [...Array(3)].map((_, i) => (
               <div key={i} className="p-4">

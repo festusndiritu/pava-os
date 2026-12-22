@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Download, MapPin, MessageCircle, MessageSquarePlus, Pencil, Phone, Plus, RotateCcw, Search, Target, Trash2, UserPlus, X } from 'lucide-react';
+import { Archive, Download, MapPin, MessageCircle, MessageSquarePlus, Pencil, Phone, Plus, RotateCcw, Target, Trash2, UserPlus } from 'lucide-react';
 import { leadsApi, type Lead } from '../../../lib/leads-api';
 import { LeadFormDrawer } from '../../../components/leads/LeadFormDrawer';
 import { LeadDetailDrawer } from '../../../components/leads/LeadDetailDrawer';
@@ -10,6 +10,8 @@ import { useClientTable, useRowSelection } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
@@ -185,6 +187,7 @@ export default function LeadsPage() {
     {
       id: 'name',
       header: 'Lead',
+      width: '24%',
       sortable: true,
       cell: (lead) => (
         <>
@@ -200,6 +203,7 @@ export default function LeadsPage() {
     {
       id: 'contact',
       header: 'Contact',
+      width: '24%',
       sortable: true,
       cell: (lead) => (
         <div style={muted}>
@@ -220,6 +224,7 @@ export default function LeadsPage() {
     {
       id: 'last',
       header: 'Last touch',
+      width: '32%',
       sortable: true,
       defaultDir: 'desc',
       hideBelow: 'lg',
@@ -233,6 +238,7 @@ export default function LeadsPage() {
     {
       id: 'next',
       header: 'Next',
+      width: '14%',
       sortable: true,
       defaultDir: 'asc',
       cell: (lead) => {
@@ -319,7 +325,7 @@ export default function LeadsPage() {
         <button
           type="button"
           onClick={() => { setEditing(null); setFormOpen(true); }}
-          className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium text-on-accent"
+          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium text-on-accent"
           style={{ backgroundColor: 'var(--color-accent)' }}
         >
           <Plus size={15} strokeWidth={2} />
@@ -328,52 +334,33 @@ export default function LeadsPage() {
         </>
       }
     >
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className="flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium"
-            style={{
-              borderColor: tab === t.key ? 'var(--color-accent)' : 'var(--color-border)',
-              backgroundColor: tab === t.key ? 'var(--color-accent-soft)' : 'transparent',
-              color: tab === t.key ? 'var(--color-accent)' : 'var(--color-ink-600)',
-            }}
-          >
-            {t.label}
-            {t.key === 'due' && dueCount > 0 && (
-              <span className="rounded-full px-1.5 py-0.5 text-xs font-semibold text-on-accent" style={{ backgroundColor: 'var(--color-status-bad)' }}>
-                {dueCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      <div className="relative mt-3 max-w-sm">
-        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={muted} />
-        <input
-          type="search"
-          aria-label="Search leads"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name, phone, interest, note…"
-          className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-          style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-bg)', color: 'var(--color-ink-900)' }}
-        />
-        {search && (
-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={muted}>
-            <X size={14} strokeWidth={2} />
-          </button>
-        )}
-      </div>
+      <ListToolbar
+        view={
+          <SegmentedControl
+            label="Show leads"
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((t) => ({
+              value: t.key,
+              label: t.label,
+              badge: t.key === 'due' && dueCount > 0 && (
+                <span className="data-num rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none text-on-accent" style={{ backgroundColor: 'var(--color-status-bad)' }}>
+                  {dueCount}
+                </span>
+              ),
+            }))}
+          />
+        }
+      >
+        <SearchField label="Search leads" placeholder="Search name, phone, interest, note…" value={search} onChange={setSearch} />
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Lead>
           fill
           {...table.tableProps}
           caption="Leads"
+          viewKey={tab}
           columns={columns}
           rowKey={(l) => l.id}
           rowLabel={(l) => l.name}

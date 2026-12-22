@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Archive, Download, Eye, Pencil, Plus, RotateCcw, Search, Users, X } from 'lucide-react';
+import { Archive, Download, Eye, Pencil, Plus, RotateCcw, Users } from 'lucide-react';
 import { customersApi, type Customer, type CustomerStatus } from '../../../lib/customers-api';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { ApiError } from '../../../lib/api';
@@ -13,6 +13,8 @@ import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { toast } from '../../../components/ui/Toast';
@@ -42,8 +44,10 @@ export default function CustomersPage() {
     deps: [debouncedSearch, status],
     defaultSort: { id: 'name', dir: 'asc' },
     live: ['Customer', 'CustomerLedgerEntry'],
+    view: status,
   });
   const { rows: customers, reload: load } = table;
+  const shownStatus = table.loadedView ?? status;
   const selection = useRowSelection<Customer>((c) => c.id, [debouncedSearch, status]);
 
   const customerName = (c: Customer) => c.businessName || c.name;
@@ -113,6 +117,7 @@ export default function CustomersPage() {
     {
       id: 'name',
       header: 'Customer',
+      width: '45%',
       sortable: true,
       cell: (c) => (
         <>
@@ -127,10 +132,11 @@ export default function CustomersPage() {
         </>
       ),
     },
-    { id: 'phone', header: 'Phone', sortable: true, cell: (c) => <span style={{ color: 'var(--color-ink-600)' }}>{c.phone ?? '—'}</span> },
+    { id: 'phone', header: 'Phone', width: '25%', sortable: true, cell: (c) => <span style={{ color: 'var(--color-ink-600)' }}>{c.phone ?? '—'}</span> },
     {
       id: 'balance',
       header: 'Old balance',
+      width: '22%',
       align: 'right',
       cell: (c) => (
         <span className="font-medium data-num" style={{ color: c.creditBalance > 0 ? 'var(--color-status-warn)' : 'var(--color-ink-900)' }}>
@@ -197,10 +203,10 @@ export default function CustomersPage() {
     <>
       <Users size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
       <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-        {search ? 'No customers match your search' : status === 'archived' ? 'No archived customers' : 'No customers yet'}
+        {search ? 'No customers match your search' : shownStatus === 'archived' ? 'No archived customers' : 'No customers yet'}
       </p>
       <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-        {search ? 'Try a different name, business or phone number.' : status === 'archived' ? 'Customers you archive will show up here.' : 'Add your first customer to start tracking purchases and credit.'}
+        {search ? 'Try a different name, business or phone number.' : shownStatus === 'archived' ? 'Customers you archive will show up here.' : 'Add your first customer to start tracking purchases and credit.'}
       </p>
     </>
   );
@@ -232,48 +238,18 @@ export default function CustomersPage() {
         </>
       }
     >
-      <div className="mt-4 flex gap-1.5" role="group" aria-label="Customer status">
-        {(['active', 'archived'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={status === s}
-            onClick={() => setStatus(s)}
-            className="min-h-9 pointer-coarse:min-h-11 rounded-md border px-3 text-sm font-medium"
-            style={{
-              borderColor: status === s ? 'var(--color-accent)' : 'var(--color-border)',
-              backgroundColor: status === s ? 'var(--color-accent-soft)' : 'transparent',
-              color: status === s ? 'var(--color-accent)' : 'var(--color-ink-600)',
-            }}
-          >
-            {s === 'active' ? 'Active' : 'Archived'}
-          </button>
-        ))}
-      </div>
-
-      <div className="relative mt-3 max-w-sm">
-        <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-        <input
-          type="search"
-          aria-label="Search customers"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name, business, or phone"
-          className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-          style={inputStyle}
-        />
-        {search && (
-          <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-            <X size={14} strokeWidth={2} />
-          </button>
-        )}
-      </div>
+      <ListToolbar
+        view={<SegmentedControl label="Show customers" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }]} />}
+      >
+        <SearchField label="Search customers" placeholder="Search by name, business, or phone" value={search} onChange={setSearch} />
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Customer>
           fill
           {...table.tableProps}
           caption="Customers"
+          viewKey={shownStatus}
           columns={columns}
           rowKey={(c) => c.id}
           rowLabel={customerName}

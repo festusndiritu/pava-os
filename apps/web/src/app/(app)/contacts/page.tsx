@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, Download, MessageCircle, Pencil, Phone, Plus, RotateCcw, Search, Tags, Trash2, UserSquare2, X } from 'lucide-react';
+import { Archive, Download, MessageCircle, Pencil, Phone, Plus, RotateCcw, Tags, Trash2, UserSquare2 } from 'lucide-react';
 import { contactsApi, type Contact, type ContactRoleWithCount, type ContactStatus } from '../../../lib/contacts-api';
 import { ContactFormDrawer } from '../../../components/contacts/ContactFormDrawer';
 import { ManageRolesDialog } from '../../../components/contacts/ManageRolesDialog';
@@ -10,6 +10,8 @@ import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { SegmentedControl } from '../../../components/ui/SegmentedControl';
+import { ListToolbar, SearchField } from '../../../components/ui/ListToolbar';
 import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
@@ -53,8 +55,11 @@ export default function ContactsPage() {
     deps: [debouncedSearch, roleId, status],
     defaultSort: { id: 'name', dir: 'asc' },
     live: ['Contact'],
+    view: status,
   });
   const { rows: contacts, reload: load } = table;
+  // While the other view is loading the old rows stay up, so the empty message follows the rows.
+  const shownStatus = table.loadedView ?? status;
   const selection = useRowSelection<Contact>((c) => c.id, [debouncedSearch, roleId, status]);
 
   function openEdit(c: Contact) {
@@ -112,6 +117,7 @@ export default function ContactsPage() {
       id: 'name',
       header: 'Name',
       sortable: true,
+      width: '42%',
       cell: (c) => (
         <>
           <p className="font-medium" style={{ color: 'var(--color-ink-900)' }}>
@@ -128,6 +134,7 @@ export default function ContactsPage() {
     {
       id: 'roles',
       header: 'Roles',
+      width: '30%',
       cell: (c) =>
         c.roles.length === 0 ? (
           <span style={{ color: 'var(--color-ink-600)' }}>—</span>
@@ -145,6 +152,7 @@ export default function ContactsPage() {
       id: 'phone',
       header: 'Phone',
       sortable: true,
+      width: '22%',
       cell: (c) =>
         c.phone ? (
           <a href={`tel:${c.phone}`} onClick={(e) => e.stopPropagation()} className="hover:underline" style={{ color: 'var(--color-ink-900)' }}>
@@ -202,10 +210,14 @@ export default function ContactsPage() {
       subtitle="Suppliers, drivers, technicians - the operational phonebook"
       action={
         <>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={exportAll} disabled={exporting || !contacts || contacts.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
             <Download size={15} strokeWidth={2} />
             {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+          <button type="button" onClick={() => setManagingRoles(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={buttonStyle}>
+            <Tags size={15} strokeWidth={2} />
+            Manage roles
           </button>
           <button
             type="button"
@@ -223,52 +235,21 @@ export default function ContactsPage() {
         </>
       }
     >
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-sm">
-          <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
-          <input
-            type="search"
-            aria-label="Search contacts"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, company, or role"
-            className="w-full rounded-md border py-2 pl-8 pr-9 text-sm outline-none focus:border-[var(--color-accent)] [&::-webkit-search-cancel-button]:hidden"
-            style={inputStyle}
-          />
-          {search && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-1 top-1/2 flex icon-btn -translate-y-1/2 items-center justify-center rounded-md" style={{ color: 'var(--color-ink-600)' }}>
-              <X size={14} strokeWidth={2} />
-            </button>
-          )}
-        </div>
-        <div className="w-48">
+      <ListToolbar
+        view={<SegmentedControl label="Show contacts" value={status} onChange={setStatus} options={[{ value: 'active', label: 'Active' }, { value: 'archived', label: 'Archived' }]} />}
+      >
+        <SearchField label="Search contacts" placeholder="Search by name, company, or role" value={search} onChange={setSearch} />
+        <div className="w-full sm:w-48">
           <Select aria-label="Filter by role" value={roleId} onChange={setRoleId} options={[{ value: '', label: 'All roles' }, ...roles.map((r) => ({ value: r.id, label: r.name, hint: String(r._count.contacts) }))]} style={inputStyle} />
         </div>
-        <div className="flex gap-1 rounded-md border p-0.5" role="group" aria-label="Show contacts" style={{ borderColor: 'var(--color-border)' }}>
-          {(['active', 'archived'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={status === key}
-              onClick={() => setStatus(key)}
-              className="min-h-9 pointer-coarse:min-h-11 rounded px-2.5 text-xs font-medium transition-colors"
-              style={{ backgroundColor: status === key ? 'var(--color-accent-soft)' : 'transparent', color: status === key ? 'var(--color-accent)' : 'var(--color-ink-600)' }}
-            >
-              {key === 'active' ? 'Active' : 'Archived'}
-            </button>
-          ))}
-        </div>
-        <button type="button" onClick={() => setManagingRoles(true)} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium" style={buttonStyle}>
-          <Tags size={15} strokeWidth={2} />
-          Manage roles
-        </button>
-      </div>
+      </ListToolbar>
 
       <ListTableSlot>
         <DataTable<Contact>
           fill
           {...table.tableProps}
           caption="Contacts"
+          viewKey={shownStatus}
           columns={columns}
           rowKey={(c) => c.id}
           rowLabel={(c) => c.name}
@@ -282,7 +263,7 @@ export default function ContactsPage() {
             <>
               <UserSquare2 size={28} strokeWidth={1.5} className="mx-auto mb-2" style={{ color: 'var(--color-ink-600)' }} />
               <p className="text-sm font-medium" style={{ color: 'var(--color-ink-900)' }}>
-                {search || roleId ? 'No contacts match your search' : status === 'archived' ? 'No archived contacts' : 'No contacts yet'}
+                {search || roleId ? 'No contacts match your search' : shownStatus === 'archived' ? 'No archived contacts' : 'No contacts yet'}
               </p>
             </>
           }
