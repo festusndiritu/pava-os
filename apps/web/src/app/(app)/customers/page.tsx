@@ -13,6 +13,7 @@ import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { toast } from '../../../components/ui/Toast';
 
@@ -205,16 +206,11 @@ export default function CustomersPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Customers
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Customer profiles and contact details.
-          </p>
-        </div>
+    <ListPage
+      title="Customers"
+      subtitle="Customer profiles and contact details."
+      action={
+        <>
         <div className="flex items-center gap-2">
           <button type="button" onClick={exportAll} disabled={exporting || !customers || customers.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
             <Download size={15} strokeWidth={2} />
@@ -233,8 +229,9 @@ export default function CustomersPage() {
             Add customer
           </button>
         </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-4 flex gap-1.5" role="group" aria-label="Customer status">
         {(['active', 'archived'] as const).map((s) => (
           <button
@@ -272,8 +269,9 @@ export default function CustomersPage() {
         )}
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Customer>
+          fill
           {...table.tableProps}
           caption="Customers"
           columns={columns}
@@ -287,7 +285,7 @@ export default function CustomersPage() {
           bulkActions={bulkActions}
           empty={emptyState}
         />
-      </div>
+      </ListTableSlot>
 
       <CustomerFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} customer={editing} />
       <CustomerDetailDrawer
@@ -329,6 +327,6 @@ export default function CustomersPage() {
           onConfirm={() => runBulkArchive(bulkConfirm)}
         />
       )}
-    </div>
+    </ListPage>
   );
 }

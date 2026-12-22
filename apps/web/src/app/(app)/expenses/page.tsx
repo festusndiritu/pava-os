@@ -9,6 +9,7 @@ import { money } from '../../../lib/format';
 import { useClientTable, useRowSelection } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import { toast } from '../../../components/ui/Toast';
 
@@ -127,16 +128,11 @@ export default function ExpensesPage() {
   const buttonStyle = { borderColor: 'var(--color-border)', color: 'var(--color-ink-900)', backgroundColor: 'var(--color-surface)' };
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Expenses
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Rent, utilities, repairs, and other operating costs.
-          </p>
-        </div>
+    <ListPage
+      title="Expenses"
+      subtitle="Rent, utilities, repairs, and other operating costs."
+      action={
+        <>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => expenses && exportRows(table.sortedRows ?? expenses, 'expenses')} disabled={!expenses || expenses.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
             <Download size={15} strokeWidth={2} />
@@ -155,8 +151,9 @@ export default function ExpensesPage() {
             Add expense
           </button>
         </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Select inline aria-label="Filter by category" value={categoryId} onChange={setCategoryId} options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} style={inputStyle} />
         <Select
@@ -179,8 +176,9 @@ export default function ExpensesPage() {
         )}
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Expense>
+          fill
           {...table.tableProps}
           caption="Expenses"
           columns={columns}
@@ -208,7 +206,7 @@ export default function ExpensesPage() {
             </>
           }
         />
-      </div>
+      </ListTableSlot>
 
       <ExpenseFormDrawer
         open={formOpen}
@@ -219,6 +217,6 @@ export default function ExpensesPage() {
         }}
         expense={editing}
       />
-    </div>
+    </ListPage>
   );
 }

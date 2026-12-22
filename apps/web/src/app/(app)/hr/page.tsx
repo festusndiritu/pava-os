@@ -11,6 +11,7 @@ import { ApiError } from '../../../lib/api';
 import { useClientTable } from '../../../lib/use-data-table';
 import { useDebounced } from '../../../lib/use-debounced';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 
 const inputStyle = { borderColor: 'var(--color-border)', backgroundColor: 'var(--color-surface)', color: 'var(--color-ink-900)' };
 
@@ -119,16 +120,11 @@ export default function HrPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            HR
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Staff profiles, roles, and employment status.
-          </p>
-        </div>
+    <ListPage
+      title="HR"
+      subtitle="Staff profiles, roles, and employment status."
+      action={
+        <>
         <button
           type="button"
           onClick={() => {
@@ -141,8 +137,9 @@ export default function HrPage() {
           <Plus size={15} strokeWidth={2} />
           Add employee
         </button>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <div className="relative max-w-sm flex-1">
           <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
@@ -177,8 +174,9 @@ export default function HrPage() {
         </div>
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Employee>
+          fill
           {...table.tableProps}
           caption="Employees"
           columns={columns}
@@ -198,7 +196,7 @@ export default function HrPage() {
             </>
           }
         />
-      </div>
+      </ListTableSlot>
 
       <EmployeeFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} employee={editing} />
       <EmployeeDetailDrawer
@@ -210,7 +208,6 @@ export default function HrPage() {
           setEditing(e);
           setFormOpen(true);
         }}
-      />
-    </div>
+      />    </ListPage>
   );
 }

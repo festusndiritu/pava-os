@@ -8,6 +8,7 @@ import { usersApi, type StaffUser } from '../../../lib/users-api';
 import { Avatar } from '../../../components/Avatar';
 import { useClientTable } from '../../../lib/use-data-table';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { UserFormDrawer } from '../../../components/users/UserFormDrawer';
 import { ResetPinDialog } from '../../../components/users/ResetPinDialog';
 
@@ -145,16 +146,11 @@ export default function UsersPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Users &amp; Access
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Staff accounts, PINs, and module permissions.
-          </p>
-        </div>
+    <ListPage
+      title="Users &amp; Access"
+      subtitle="Staff accounts, PINs, and module permissions."
+      action={
+        <>
         <button
           type="button"
           onClick={() => {
@@ -167,10 +163,13 @@ export default function UsersPage() {
           <Plus size={15} strokeWidth={2} />
           Add staff
         </button>
-      </div>
+        </>
+      }
+    >
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<StaffUser>
+          fill
           {...table.tableProps}
           caption="Staff accounts"
           columns={columns}
@@ -187,10 +186,9 @@ export default function UsersPage() {
             </>
           }
         />
-      </div>
+      </ListTableSlot>
 
       <UserFormDrawer open={formOpen} onClose={() => setFormOpen(false)} onSaved={load} user={editing} />
-      {resetPinFor && <ResetPinDialog user={resetPinFor} onClose={() => setResetPinFor(null)} onDone={() => setResetPinFor(null)} />}
-    </div>
+      {resetPinFor && <ResetPinDialog user={resetPinFor} onClose={() => setResetPinFor(null)} onDone={() => setResetPinFor(null)} />}    </ListPage>
   );
 }

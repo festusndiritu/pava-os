@@ -10,6 +10,7 @@ import { useClientTable, useRowSelection } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
 import { onWhatsAppLinkClick } from '../../../lib/whatsapp';
@@ -310,16 +311,11 @@ export default function LeadsPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Leads
-          </h1>
-          <p className="mt-0.5 text-sm" style={muted}>
-            People we keep in touch with: who&apos;s due, and what was said last.
-          </p>
-        </div>
+    <ListPage
+      title="Leads"
+      subtitle="People we keep in touch with: who&apos;s due, and what was said last."
+      action={
+        <>
         <button
           type="button"
           onClick={() => { setEditing(null); setFormOpen(true); }}
@@ -329,8 +325,9 @@ export default function LeadsPage() {
           <Plus size={15} strokeWidth={2} />
           New lead
         </button>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-4 flex flex-wrap items-center gap-1.5">
         {TABS.map((t) => (
           <button
@@ -372,8 +369,9 @@ export default function LeadsPage() {
         )}
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Lead>
+          fill
           {...table.tableProps}
           caption="Leads"
           columns={columns}
@@ -386,7 +384,7 @@ export default function LeadsPage() {
           bulkActions={bulkActions}
           empty={emptyState}
         />
-      </div>
+      </ListTableSlot>
 
       <LeadDetailDrawer leadId={viewingId} onClose={closeDetail} onChanged={() => { load(); }} onEdit={openEdit} />
 
@@ -423,6 +421,6 @@ export default function LeadsPage() {
           onConfirm={() => runBulkArchive(bulkConfirm)}
         />
       )}
-    </div>
+    </ListPage>
   );
 }

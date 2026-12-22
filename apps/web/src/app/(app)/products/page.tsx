@@ -20,6 +20,7 @@ import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { bulkSummary, runBulk } from '../../../lib/bulk';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { toast } from '../../../components/ui/Toast';
@@ -356,16 +357,11 @@ export default function ProductsPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Products
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Search products
-          </p>
-        </div>
+    <ListPage
+      title="Products"
+      subtitle="Search products"
+      action={
+        <>
         <div className="flex items-center gap-2">
           <Link
             href="/products/setup"
@@ -392,8 +388,9 @@ export default function ProductsPage() {
             </button>
           )}
         </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-4 flex gap-1.5" role="group" aria-label="Catalogue status">
         {(['active', 'archived'] as const).map((s) => (
           <button
@@ -460,8 +457,9 @@ export default function ProductsPage() {
         )}
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Product>
+          fill
           {...table.tableProps}
           caption="Products"
           columns={columns}
@@ -475,7 +473,7 @@ export default function ProductsPage() {
           bulkActions={bulkActions}
           empty={emptyState}
         />
-      </div>
+      </ListTableSlot>
 
       <ProductFormDrawer
         open={formOpen}
@@ -568,7 +566,7 @@ export default function ProductsPage() {
           onConfirm={() => archiveProduct(confirmArchive)}
         />
       )}
-    </div>
+    </ListPage>
   );
 }
 

@@ -8,6 +8,7 @@ import { Avatar } from '../../../components/Avatar';
 import { useServerTable } from '../../../lib/use-data-table';
 import { useDebounced } from '../../../lib/use-debounced';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { Select } from '../../../components/ui/inputs';
 
 const ENTITY_ICONS: Record<string, React.ComponentType<{ size?: number; strokeWidth?: number }>> = {
@@ -186,18 +187,10 @@ export default function AuditPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Audit Trail
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Activity log
-          </p>
-        </div>
-      </div>
-
+    <ListPage
+      title="Audit Trail"
+      subtitle="Activity log"
+    >
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <div className="relative flex items-center">
           <Search size={14} strokeWidth={2} className="pointer-events-none absolute left-2.5" style={{ color: 'var(--color-ink-600)' }} />
@@ -237,8 +230,9 @@ export default function AuditPage() {
         )}
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<AuditLogEntry>
+          fill
           {...table.tableProps}
           caption="Audit trail"
           columns={columns}
@@ -270,7 +264,7 @@ export default function AuditPage() {
             </>
           }
         />
-      </div>
-    </div>
+      </ListTableSlot>
+    </ListPage>
   );
 }

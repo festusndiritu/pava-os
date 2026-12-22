@@ -10,6 +10,7 @@ import { useDebounced } from '../../../lib/use-debounced';
 import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import type { RowAction } from '../../../components/ui/ActionMenu';
 import { waHref } from '../../../lib/phone';
 import { ApiError } from '../../../lib/api';
@@ -196,16 +197,11 @@ export default function ContactsPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="page-title" style={{ color: 'var(--color-ink-900)' }}>
-            Contacts
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-600)' }}>
-            Suppliers, drivers, technicians - the operational phonebook
-          </p>
-        </div>
+    <ListPage
+      title="Contacts"
+      subtitle="Suppliers, drivers, technicians - the operational phonebook"
+      action={
+        <>
         <div className="flex items-center gap-2">
           <button type="button" onClick={exportAll} disabled={exporting || !contacts || contacts.length === 0} className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border px-3 text-sm font-medium disabled:opacity-50" style={buttonStyle}>
             <Download size={15} strokeWidth={2} />
@@ -224,8 +220,9 @@ export default function ContactsPage() {
             Add contact
           </button>
         </div>
-      </div>
-
+        </>
+      }
+    >
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-sm">
           <Search size={15} strokeWidth={2} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: 'var(--color-ink-600)' }} />
@@ -267,8 +264,9 @@ export default function ContactsPage() {
         </button>
       </div>
 
-      <div className="mt-5">
+      <ListTableSlot>
         <DataTable<Contact>
+          fill
           {...table.tableProps}
           caption="Contacts"
           columns={columns}
@@ -289,7 +287,7 @@ export default function ContactsPage() {
             </>
           }
         />
-      </div>
+      </ListTableSlot>
 
       <ContactFormDrawer
         open={formOpen}
@@ -337,6 +335,6 @@ export default function ContactsPage() {
           }}
         />
       )}
-    </div>
+    </ListPage>
   );
 }

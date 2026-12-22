@@ -14,7 +14,7 @@ import { useRowSelection, useServerTable } from '../../../lib/use-data-table';
 import { useLiveChange } from '../../../lib/live';
 import { downloadCsv } from '../../../lib/csv';
 import { DataTable, type Column } from '../../../components/ui/DataTable';
-import { ListPage } from '../../../components/ui/ListPage';
+import { ListPage, ListTableSlot } from '../../../components/ui/ListPage';
 import { toast } from '../../../components/ui/Toast';
 
 function fmtDate(iso: string) {
@@ -149,6 +149,7 @@ export default function InvoicesPage() {
         )
       }
     >
+        <ListTableSlot>
         <DataTable<SaleDocument>
           {...table.tableProps}
           fill
@@ -189,6 +190,7 @@ export default function InvoicesPage() {
             </>
           }
         />
+        </ListTableSlot>
 
       <DocumentDetailDrawer
         documentId={detailId}
