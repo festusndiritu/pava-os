@@ -86,51 +86,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {allowed ? (
             children
           ) : (
-            <div className="flex min-h-[calc(100vh-64px)] items-center justify-center p-6">
-              <div
-                className="w-full max-w-md rounded-xl border p-8 text-center"
-                style={{
-                  backgroundColor: 'var(--color-surface)',
-                  borderColor: 'var(--color-border)',
-                  boxShadow: 'var(--shadow-card)',
-                }}
+            <div className="flex min-h-[calc(100dvh-56px)] flex-col items-center justify-center p-6 text-center">
+              <LockKeyhole size={48} strokeWidth={1.4} style={{ color: 'var(--color-status-warn)' }} />
+              <h1 className="mt-5 text-2xl font-semibold" style={{ color: 'var(--color-ink-900)' }}>
+                You don’t have access to this page
+              </h1>
+              <p className="mt-2 text-sm" style={{ color: 'var(--color-ink-600)' }}>
+                Ask an admin if you need it.
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push('/dashboard')}
+                className="mt-6 min-h-11 rounded-md px-4 text-sm font-medium text-on-accent"
+                style={{ backgroundColor: 'var(--color-accent)' }}
               >
-                <div
-                  className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-full"
-                  style={{
-                    backgroundColor: 'var(--color-status-warnSoft)',
-                    color: 'var(--color-status-warn)',
-                  }}
-                >
-                  <LockKeyhole size={22} strokeWidth={1.8} />
-                </div>
-
-                <h1
-                  className="text-lg font-semibold"
-                  style={{ color: 'var(--color-ink-900)' }}
-                >
-                  Access restricted
-                </h1>
-
-                <p
-                  className="mx-auto mt-2 max-w-sm text-sm leading-6"
-                  style={{ color: 'var(--color-ink-600)' }}
-                >
-                  No access.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => router.push('/dashboard')}
-                  className="mt-6 rounded-md px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--color-accent)',
-                    color: '#FFFFFF',
-                  }}
-                >
-                  Back to Dashboard
-                </button>
-              </div>
+                Back to Dashboard
+              </button>
             </div>
           )}
         </main>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import { Drawer } from '../ui/Drawer';
 import { InlineAddSelect } from '../ui/InlineAddSelect';
+import { MoreDetails } from '../ui/MoreDetails';
 import { inventoryApi, productsApi, type Brand, type Category, type Product, type ProductFamily, type Unit } from '../../lib/products-api';
 import { SHAPES, shapeConfig } from '../../lib/shape-config';
 import { ApiError } from '../../lib/api';
@@ -26,6 +27,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <div className="flex flex-col gap-3.5">{children}</div>
     </div>
   );
+}
+
+/** True when the record already uses something tucked under "More details". */
+function hasDetails(p?: Product | null): boolean {
+  if (!p) return false;
+  return Boolean(p.spec || p.brandId || p.shape || p.nominalSize || p.thicknessMm || p.displayName || p.familyId || p.aliases.length || p.stockStatus !== 'IN_STOCK' || !p.active);
 }
 
 function AliasInput({ aliases, onChange }: { aliases: string[]; onChange: (next: string[]) => void }) {
@@ -271,7 +278,7 @@ export function ProductFormDrawer({
       open={open}
       onClose={onClose}
       title={isEdit ? 'Edit product' : duplicateFrom ? 'Duplicate product' : 'Add product'}
-      subtitle={isEdit ? product?.name : duplicateFrom ? `Starting from ${duplicateFrom.name}. Give it its own name and price.` : 'Technical identity, dimensions, and customer-facing details'}
+      subtitle={isEdit ? product?.name : duplicateFrom ? `Starting from ${duplicateFrom.name}. Give it its own name and price.` : 'Name, unit and price are enough to start.'}
       footer={
         <div className="flex items-center gap-3">
           <button
@@ -286,8 +293,7 @@ export function ProductFormDrawer({
         </div>
       }
     >
-      <form id="product-form" onSubmit={handleSubmit}>
-        <Section title="Technical identity">
+      <form id="product-form" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           <div>
             <label htmlFor="productformdrawer-technical-name" className={labelClass} style={labelStyle}>
               Technical name
@@ -306,25 +312,8 @@ export function ProductFormDrawer({
               </p>
             )}
           </div>
-          <div>
-            <label htmlFor="productformdrawer-spec-grade-note" className={labelClass} style={labelStyle}>
-              Spec / grade note
-            </label>
-            <input id="productformdrawer-spec-grade-note"
-              value={spec}
-              onChange={(e) => setSpec(e.target.value)}
-              placeholder="e.g. Y12, 3mm x 6m"
-              className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-              style={inputStyle}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <InlineAddSelect label="Brand" noun="brand" items={brands} value={brandId} onChange={setBrandId} onCreate={onCreateBrand} labelClass={labelClass} labelStyle={labelStyle} />
-
             <InlineAddSelect label="Category" noun="category" items={categories} value={categoryId} onChange={setCategoryId} onCreate={onCreateCategory} labelClass={labelClass} labelStyle={labelStyle} />
-          </div>
-
+          <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="productformdrawer-unit" className={labelClass} style={labelStyle}>
               Unit
@@ -347,6 +336,78 @@ export function ProductFormDrawer({
                 first.
               </p>
             )}
+          </div>
+            <div>
+              <label htmlFor="productformdrawer-base-selling-price-ksh" className={labelClass} style={labelStyle}>
+                Base selling price (KSh)
+              </label>
+              <NumericInput id="productformdrawer-base-selling-price-ksh"
+                required
+                value={basePrice}
+                onChange={setBasePrice}
+                className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] data-num"
+                style={inputStyle}
+              />
+            </div>
+          </div>
+          <MoreDetails key={(product ?? duplicateFrom)?.id ?? 'new'} open={hasDetails(product ?? duplicateFrom)}>
+          <div>
+            <label htmlFor="productformdrawer-spec-grade-note" className={labelClass} style={labelStyle}>
+              Spec / grade note
+            </label>
+            <input id="productformdrawer-spec-grade-note"
+              value={spec}
+              onChange={(e) => setSpec(e.target.value)}
+              placeholder="e.g. Y12, 3mm x 6m"
+              className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+              style={inputStyle}
+            />
+          </div>
+            <InlineAddSelect label="Brand" noun="brand" items={brands} value={brandId} onChange={setBrandId} onCreate={onCreateBrand} labelClass={labelClass} labelStyle={labelStyle} />
+            <div>
+              <label htmlFor="productformdrawer-stock-status" className={labelClass} style={labelStyle}>
+                Availability
+              </label>
+              <Select
+                id="productformdrawer-stock-status"
+                value={stockStatus}
+                onChange={(v) => setStockStatus(v as typeof stockStatus)}
+                options={[
+                  { value: 'IN_STOCK', label: 'In stock' },
+                  { value: 'SUPPLIER_ONLY', label: 'Supplier only' },
+                  { value: 'OUT_OF_STOCK', label: 'Out of stock' },
+                ]}
+                style={inputStyle}
+              />
+              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>
+                “In stock” follows the real count. The other two override it.
+              </p>
+            </div>
+
+          {isEdit && (
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-ink-900)' }}>
+              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+              Active (visible in search and the POS)
+            </label>
+          )}
+        <Section title="Customer-facing">
+          <div>
+            <label htmlFor="productformdrawer-display-name" className={labelClass} style={labelStyle}>
+              Display name
+            </label>
+            <input id="productformdrawer-display-name"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder='e.g. Square Pipe 1.5" — 16G'
+              className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
+              style={inputStyle}
+            />
+          </div>
+          <div>
+            <label className={labelClass} style={labelStyle}>
+              Search aliases
+            </label>
+            <AliasInput aliases={aliases} onChange={setAliases} />
           </div>
         </Section>
 
@@ -468,70 +529,6 @@ export function ProductFormDrawer({
           )}
         </Section>
 
-        <Section title="Customer-facing">
-          <div>
-            <label htmlFor="productformdrawer-display-name" className={labelClass} style={labelStyle}>
-              Display name
-            </label>
-            <input id="productformdrawer-display-name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder='e.g. Square Pipe 1.5" — 16G'
-              className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
-              style={inputStyle}
-            />
-          </div>
-          <div>
-            <label className={labelClass} style={labelStyle}>
-              Search aliases
-            </label>
-            <AliasInput aliases={aliases} onChange={setAliases} />
-          </div>
-        </Section>
-
-        <Section title="Commercial">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="productformdrawer-base-selling-price-ksh" className={labelClass} style={labelStyle}>
-                Base selling price (KSh)
-              </label>
-              <NumericInput id="productformdrawer-base-selling-price-ksh"
-                required
-                value={basePrice}
-                onChange={setBasePrice}
-                className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] data-num"
-                style={inputStyle}
-              />
-            </div>
-            <div>
-              <label htmlFor="productformdrawer-stock-status" className={labelClass} style={labelStyle}>
-                Availability
-              </label>
-              <Select
-                id="productformdrawer-stock-status"
-                value={stockStatus}
-                onChange={(v) => setStockStatus(v as typeof stockStatus)}
-                options={[
-                  { value: 'IN_STOCK', label: 'In stock' },
-                  { value: 'SUPPLIER_ONLY', label: 'Supplier only' },
-                  { value: 'OUT_OF_STOCK', label: 'Out of stock' },
-                ]}
-                style={inputStyle}
-              />
-              <p className="mt-1 text-xs" style={{ color: 'var(--color-ink-600)' }}>
-                “In stock” follows the real count. The other two override it.
-              </p>
-            </div>
-          </div>
-
-          {isEdit && (
-            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--color-ink-900)' }}>
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-              Active (visible in search and the POS)
-            </label>
-          )}
-        </Section>
-
         {!isEdit && canOpenStock && (
           <Section title="Opening stock (optional)">
             <p className="text-xs" style={{ color: 'var(--color-ink-600)' }}>
@@ -553,6 +550,7 @@ export function ProductFormDrawer({
             </div>
           </Section>
         )}
+          </MoreDetails>
       </form>
     </Drawer>
   );

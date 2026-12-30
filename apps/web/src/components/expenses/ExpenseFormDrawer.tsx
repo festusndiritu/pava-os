@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { Drawer } from '../ui/Drawer';
+import { MoreDetails } from '../ui/MoreDetails';
 import { expensesApi, type Expense, type ExpenseCategory, type ExpenseStatus, type PaymentMethod } from '../../lib/expenses-api';
 import { ApiError } from '../../lib/api';
 import { NumericInput, Select, toNumber } from '../ui/inputs';
@@ -95,18 +96,12 @@ export function ExpenseFormDrawer({
       }
     >
       <form id="expense-form" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <div className="grid grid-cols-2 gap-3">
+        <div>
           <div>
             <label htmlFor="expenseformdrawer-amount-ksh" className={labelClass} style={labelStyle}>
               Amount (KSh)
             </label>
             <NumericInput id="expenseformdrawer-amount-ksh" required min={1} value={amount} onChange={setAmount} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] data-num" style={inputStyle} />
-          </div>
-          <div>
-            <label htmlFor="expenseformdrawer-date" className={labelClass} style={labelStyle}>
-              Date
-            </label>
-            <input id="expenseformdrawer-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
           </div>
         </div>
 
@@ -132,20 +127,9 @@ export function ExpenseFormDrawer({
           )}
         </div>
 
-        <div>
-          <label htmlFor="expenseformdrawer-description" className={labelClass} style={labelStyle}>
-            Description
-          </label>
-          <input id="expenseformdrawer-description" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-        </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="expenseformdrawer-vendor-payee" className={labelClass} style={labelStyle}>
-              Vendor / payee
-            </label>
-            <input id="expenseformdrawer-vendor-payee" value={vendor} onChange={(e) => setVendor(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
-          </div>
+
+
           <div>
             <label htmlFor="expenseformdrawer-payment-method" className={labelClass} style={labelStyle}>
               Payment method
@@ -164,14 +148,12 @@ export function ExpenseFormDrawer({
               style={inputStyle}
             />
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
+        <MoreDetails key={expense?.id ?? 'new'} open={Boolean(expense && (expense.description || expense.vendor || expense.reference || expense.notes))}>
           <div>
-            <label htmlFor="expenseformdrawer-reference" className={labelClass} style={labelStyle}>
-              Reference
+            <label htmlFor="expenseformdrawer-date" className={labelClass} style={labelStyle}>
+              Date
             </label>
-            <input id="expenseformdrawer-reference" value={reference} onChange={(e) => setReference(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+            <input id="expenseformdrawer-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
           </div>
           <div>
             <label htmlFor="expenseformdrawer-status" className={labelClass} style={labelStyle}>
@@ -189,14 +171,31 @@ export function ExpenseFormDrawer({
               style={inputStyle}
             />
           </div>
+        <div>
+          <label htmlFor="expenseformdrawer-description" className={labelClass} style={labelStyle}>
+            Description
+          </label>
+          <input id="expenseformdrawer-description" value={description} onChange={(e) => setDescription(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
         </div>
-
+          <div>
+            <label htmlFor="expenseformdrawer-vendor-payee" className={labelClass} style={labelStyle}>
+              Vendor / payee
+            </label>
+            <input id="expenseformdrawer-vendor-payee" value={vendor} onChange={(e) => setVendor(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+          </div>
+          <div>
+            <label htmlFor="expenseformdrawer-reference" className={labelClass} style={labelStyle}>
+              Reference
+            </label>
+            <input id="expenseformdrawer-reference" value={reference} onChange={(e) => setReference(e.target.value)} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
+          </div>
         <div>
           <label htmlFor="expenseformdrawer-notes" className={labelClass} style={labelStyle}>
             Notes
           </label>
           <textarea id="expenseformdrawer-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]" style={inputStyle} />
         </div>
+        </MoreDetails>
       </form>
     </Drawer>
   );
